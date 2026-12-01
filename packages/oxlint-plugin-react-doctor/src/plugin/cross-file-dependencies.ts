@@ -1,5 +1,10 @@
+import { findEnclosingFunction } from "./utils/find-enclosing-function.js";
+import { isImportedHttpMiddlewareAdapter } from "./rules/react-builtins/utils/is-imported-http-middleware-adapter.js";
 import { resolveImportedApiReference } from "./utils/resolve-imported-api-reference.js";
-import { readNearestPackageManifest } from "./utils/read-nearest-package-manifest.js";
+import {
+  readNearestPackageManifest,
+  readPackageManifest,
+} from "./utils/read-nearest-package-manifest.js";
 import { resolvePackageVersion } from "./utils/resolve-package-version.js";
 import type { StaticImport } from "oxc-parser";
 import { analyzeScopes } from "./semantic/scope-analysis.js";
@@ -15,9 +20,12 @@ import {
 } from "./constants/thresholds.js";
 import { INK_RULE_IDS } from "./constants/ink.js";
 import { REACT_ROUTER_RULE_IDS } from "./constants/react-router.js";
-import { classifyPackagePlatform } from "./utils/classify-package-platform.js";
+import {
+  classifyPackagePlatform,
+  findNearestPackageDirectory,
+} from "./utils/classify-package-platform.js";
 import { collectImportedJsxComponentDependencies } from "./utils/collect-imported-jsx-component-dependencies.js";
-import { collectCrossFileProbes } from "./utils/cross-file-probe-recorder.js";
+import { collectCrossFileProbes, recordExistenceProbe } from "./utils/cross-file-probe-recorder.js";
 import type { CrossFileProbeTrace } from "./utils/cross-file-probe-recorder.js";
 import type { EsTreeNode } from "./utils/es-tree-node.js";
 import { attachParentReferences } from "./utils/attach-parent-references.js";
@@ -31,12 +39,14 @@ import { isFunctionLike } from "./utils/is-function-like.js";
 import { resolveInkVersion } from "./utils/resolve-ink-version.js";
 import { isNodeOfType } from "./utils/is-node-of-type.js";
 import { isReactApiCall } from "./utils/is-react-api-call.js";
+import { isReactHookName } from "./utils/is-react-hook-name.js";
 import { normalizeFilename } from "./utils/normalize-filename.js";
 import { parseCrossFileSource, parseSourceFile } from "./utils/parse-source-file.js";
 import { resolveBarrelExportFilePath } from "./utils/resolve-barrel-export-file-path.js";
 import { resolveCrossFileExport } from "./utils/resolve-cross-file-export.js";
 import {
   resolveCrossFileFunctionExport,
+  resolveCrossFileFunctionExportWithFilePath,
   resolveCrossFileValueExportWithFilePath,
 } from "./utils/resolve-cross-file-function-export.js";
 import type { ResolvedCrossFileValueExport } from "./utils/resolve-cross-file-function-export.js";
@@ -156,18 +166,24 @@ const collectNoBarrelImportDependencies: CrossFileDependencyCollector = ({
   }
 };
 
-// nextjs-missing-metadata reads other files only through the ancestor
-// `layout.*` walk (`hasAncestorMetadataLayout`), and only for page files.
+// Framework gates can depend on where the package directory resolves.
+const collectNearestManifestDependencies: CrossFileDependencyCollector = ({ absoluteFilePath }) => {
+  const packageDirectory = findNearestPackageDirectory(absoluteFilePath);
+  if (packageDirectory === null) return;
+  recordExistenceProbe(packageDirectory);
+  readPackageManifest(packageDirectory);
+};
+
+// nextjs-missing-metadata probes the package gate and ancestor layouts for page files.
 // The rule's in-file early-outs ("use client", an own metadata export) are
 // deliberately NOT mirrored — always walking is the cheap superset (page
 // files are few), at the cost of a spurious re-lint when a layout changes
 // above a page that carries its own metadata.
-const collectNextjsMissingMetadataDependencies: CrossFileDependencyCollector = ({
-  absoluteFilePath,
-}) => {
-  if (!PAGE_FILE_PATTERN.test(absoluteFilePath)) return;
-  if (INTERNAL_PAGE_PATH_PATTERN.test(absoluteFilePath)) return;
-  hasAncestorMetadataLayout(absoluteFilePath);
+const collectNextjsMissingMetadataDependencies: CrossFileDependencyCollector = (input) => {
+  if (!PAGE_FILE_PATTERN.test(input.absoluteFilePath)) return;
+  if (INTERNAL_PAGE_PATH_PATTERN.test(input.absoluteFilePath)) return;
+  collectNearestManifestDependencies(input);
+  hasAncestorMetadataLayout(input.absoluteFilePath);
 };
 
 // nextjs-no-use-search-params-without-suspense, for page/layout files, first
@@ -177,14 +193,12 @@ const collectNextjsMissingMetadataDependencies: CrossFileDependencyCollector = (
 // tracing EVERY import entry (the rule's `collectImportedComponents` does not
 // filter type-only specifiers, so neither does this) is the superset of the
 // rendered-and-unwrapped subset the rule follows.
-const collectNextjsSearchParamsDependencies: CrossFileDependencyCollector = ({
-  absoluteFilePath,
-  staticImports,
-}) => {
-  if (!PAGE_OR_LAYOUT_FILE_PATTERN.test(absoluteFilePath)) return;
-  if (hasAncestorSuspenseLayout(absoluteFilePath)) return;
-  for (const entry of flattenImportEntries(staticImports)) {
-    resolveCrossFileFunctionExport(absoluteFilePath, entry.source, entry.exportedName);
+const collectNextjsSearchParamsDependencies: CrossFileDependencyCollector = (input) => {
+  if (!PAGE_OR_LAYOUT_FILE_PATTERN.test(input.absoluteFilePath)) return;
+  collectNearestManifestDependencies(input);
+  if (hasAncestorSuspenseLayout(input.absoluteFilePath)) return;
+  for (const entry of flattenImportEntries(input.staticImports)) {
+    resolveCrossFileFunctionExport(input.absoluteFilePath, entry.source, entry.exportedName);
   }
 };
 
@@ -198,6 +212,23 @@ const collectEffectValueHelperDependencies: CrossFileDependencyCollector = ({
   }
 };
 
+// All named Hook imports cover the selected listener subset; resolving React
+// from each provider also captures that provider's own config and remap probes.
+const collectImportedMemoizedHandlerDependencies: CrossFileDependencyCollector = ({
+  absoluteFilePath,
+  staticImports,
+}) => {
+  for (const entry of flattenImportEntries(staticImports)) {
+    if (!isReactHookName(entry.exportedName)) continue;
+    const provider = resolveCrossFileFunctionExportWithFilePath(
+      absoluteFilePath,
+      entry.source,
+      entry.exportedName,
+    );
+    if (provider) resolveModulePath(provider.filePath, "react");
+  }
+};
+
 const collectImportedHookDependencies: CrossFileDependencyCollector = ({
   absoluteFilePath,
   getProgram,
@@ -207,10 +238,26 @@ const collectImportedHookDependencies: CrossFileDependencyCollector = ({
   const scopes = analyzeScopes(program);
   walkAst(program, (node) => {
     if (!isNodeOfType(node, "CallExpression")) return;
+    if (isNodeOfType(node.callee, "Identifier") && /^use[A-Z0-9]/.test(node.callee.name)) {
+      const enclosing = findEnclosingFunction(node);
+      if (enclosing)
+        isImportedHttpMiddlewareAdapter(node, enclosing, { filename: absoluteFilePath, scopes });
+    }
     const imported = resolveImportedApiReference(node.callee, scopes);
     if (!imported?.importedName || !imported.source.startsWith(".")) return;
     resolveCrossFileFunctionExport(absoluteFilePath, imported.source, imported.importedName);
   });
+};
+
+const collectFrozenLiteralDependencies: CrossFileDependencyCollector = ({
+  absoluteFilePath,
+  staticImports,
+}) => {
+  for (const entry of flattenImportEntries(staticImports)) {
+    if (!entry.source.startsWith(".")) continue;
+    const providerPath = resolveRelativeImportPath(absoluteFilePath, entry.source);
+    if (providerPath) parseSourceFile(providerPath);
+  }
 };
 
 const collectImportedValueDependencies: CrossFileDependencyCollector = ({
@@ -500,32 +547,13 @@ const collectMutatingReducerDependencies: CrossFileDependencyCollector = ({
 // name that appears as a JSX boundary name — without the rule's raw-text /
 // text-component-name gates — is the superset of the elements the rule
 // actually resolves.
-const collectRnNoRawTextDependencies: CrossFileDependencyCollector = ({
-  absoluteFilePath,
-  staticImports,
-  getProgram,
-}) => {
-  classifyPackagePlatform(absoluteFilePath);
+const collectRnNoRawTextDependencies: CrossFileDependencyCollector = (input) => {
+  collectNearestManifestDependencies(input);
   collectImportedJsxComponentDependencies({
-    absoluteFilePath,
-    staticImports,
-    program: getProgram(),
+    absoluteFilePath: input.absoluteFilePath,
+    staticImports: input.staticImports,
+    program: input.getProgram(),
   });
-};
-
-// no-dynamic-import-path / no-full-lodash-import (`is-inside-node-cli-package`),
-// prefer-dynamic-import (`is-published-library-package`),
-// no-indeterminate-attribute / rendering-hydration-mismatch-time /
-// no-locale-format-in-render / no-match-media-in-state-initializer
-// (`classifyReactNativeFileTarget`), and
-// rn-prefer-expo-image (`isExpoManagedFileActive` + the `wrapReactNativeRule`
-// gate) and the React Router version/mode gate all read only the nearest
-// manifest: the same ancestor package.json
-// existence walk plus that one manifest's content. `classifyPackagePlatform`
-// records exactly that probe set, and the rules gate the read on in-file
-// conditions the collector deliberately skips (probing more is always safe).
-const collectNearestManifestDependencies: CrossFileDependencyCollector = ({ absoluteFilePath }) => {
-  classifyPackagePlatform(absoluteFilePath);
 };
 
 const collectHydrationBrowserGuardDependencies: CrossFileDependencyCollector = (input) => {
@@ -548,14 +576,14 @@ const collectBrowserRenderGuardDependencies: CrossFileDependencyCollector = (inp
 // `android/gradle.properties` and the Expo app-config files. The helper
 // records its own probe set (`recordFilesystemProbes`), so re-running it is
 // the exact dependency collection.
-const collectLegacyArchDependencies: CrossFileDependencyCollector = ({ absoluteFilePath }) => {
-  isLegacyArchReactNativeFile(absoluteFilePath);
+const collectLegacyArchDependencies: CrossFileDependencyCollector = (input) => {
+  collectNearestManifestDependencies(input);
+  isLegacyArchReactNativeFile(input.absoluteFilePath);
 };
 
-const collectReactNativeVersionDependencies: CrossFileDependencyCollector = ({
-  absoluteFilePath,
-}) => {
-  resolvePackageVersion(absoluteFilePath, "react-native");
+const collectReactNativeVersionDependencies: CrossFileDependencyCollector = (input) => {
+  collectNearestManifestDependencies(input);
+  resolvePackageVersion(input.absoluteFilePath, "react-native");
 };
 
 const collectInkVersionDependencies: CrossFileDependencyCollector = ({ absoluteFilePath }) => {
@@ -573,6 +601,14 @@ const collectInkNoRawTextDependencies: CrossFileDependencyCollector = (input) =>
   });
 };
 
+const collectExpoImageDependencies: CrossFileDependencyCollector = (input) => {
+  collectNearestManifestDependencies(input);
+  for (const staticImport of input.staticImports) {
+    resolveModulePath(input.absoluteFilePath, staticImport.moduleRequest.value);
+  }
+  collectImportedValueDependencies(input);
+};
+
 export const CROSS_FILE_DEPENDENCY_COLLECTORS: ReadonlyMap<string, CrossFileDependencyCollector> =
   new Map([
     ...INK_RULE_IDS.map((ruleId): [string, CrossFileDependencyCollector] => [
@@ -580,7 +616,9 @@ export const CROSS_FILE_DEPENDENCY_COLLECTORS: ReadonlyMap<string, CrossFileDepe
       collectInkVersionDependencies,
     ]),
     ["ink-no-raw-text", collectInkNoRawTextDependencies],
+    ["advanced-event-handler-refs", collectImportedMemoizedHandlerDependencies],
     ["client-passive-event-listeners", collectEffectValueHelperDependencies],
+    ["class-component-missing-component-will-unmount-teardown", collectImportedValueDependencies],
     ["effect-needs-cleanup", collectEffectValueHelperDependencies],
     ["effect-listener-cleanup-reference-mismatch", collectEffectValueHelperDependencies],
     ["exhaustive-deps", collectForwardedHookDependencies],
@@ -597,6 +635,7 @@ export const CROSS_FILE_DEPENDENCY_COLLECTORS: ReadonlyMap<string, CrossFileDepe
     ["no-match-media-in-state-initializer", collectNearestManifestDependencies],
     ["no-create-ref-in-function-component", collectCreateRefDependencies],
     ["no-adjust-state-on-prop-change", collectEffectValueHelperDependencies],
+    ["no-chain-state-updates", collectEffectValueHelperDependencies],
     ["no-set-state-after-await-in-effect", collectEffectValueHelperDependencies],
     ["forwarded-set-state-in-effect", collectEffectValueHelperDependencies],
     ["no-derived-state", collectEffectValueHelperDependencies],
@@ -605,6 +644,7 @@ export const CROSS_FILE_DEPENDENCY_COLLECTORS: ReadonlyMap<string, CrossFileDepe
     ["no-initialize-state", collectEffectValueHelperDependencies],
     ["no-reset-all-state-on-prop-change", collectEffectValueHelperDependencies],
     ["no-mutating-reducer-state", collectMutatingReducerDependencies],
+    ["no-spread-accumulator-in-reduce", collectFrozenLiteralDependencies],
     ["no-side-effect-in-state-updater-function", collectStateUpdaterDependencies],
     ["no-unguarded-browser-global-at-module-scope", collectBrowserGuardDependencies],
     ["no-unguarded-browser-global-in-render-or-hook-init", collectBrowserRenderGuardDependencies],
@@ -616,7 +656,7 @@ export const CROSS_FILE_DEPENDENCY_COLLECTORS: ReadonlyMap<string, CrossFileDepe
     ["rn-no-deprecated-modules", collectReactNativeVersionDependencies],
     ["rn-no-legacy-shadow-styles", collectLegacyArchDependencies],
     ["rn-no-raw-text", collectRnNoRawTextDependencies],
-    ["rn-prefer-expo-image", collectNearestManifestDependencies],
+    ["rn-prefer-expo-image", collectExpoImageDependencies],
     ["rn-style-prefer-boxshadow", collectLegacyArchDependencies],
     ...REACT_ROUTER_RULE_IDS.map((ruleId): [string, CrossFileDependencyCollector] => [
       ruleId,
@@ -680,6 +720,15 @@ export const collectCrossFileDependencyProbes = (input: {
       return program;
     };
   } catch {
+    return null;
+  }
+
+  // The DotLottie workspace proof follows the installed package bytes and the
+  // target of a workspace symlink. Always refresh the affected files.
+  if (
+    input.ruleIds.includes("effect-needs-cleanup") &&
+    staticImports.some((entry) => entry.moduleRequest.value === "@lottiefiles/dotlottie-react")
+  ) {
     return null;
   }
 
