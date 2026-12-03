@@ -15,6 +15,7 @@ import { functionReturnsDisplayNameRenderOutput } from "../../utils/function-ret
 import { shouldUseCuratedPortBehavior } from "../../utils/should-use-curated-port-behavior.js";
 import { walkAst } from "../../utils/walk-ast.js";
 import { hasNamedForwardRefFactoryResults } from "./utils/has-named-forward-ref-factory-results.js";
+import { hasTypedDisplayNameAssignment } from "./utils/has-typed-display-name-assignment.js";
 
 const hasOnlyNullArgumentRenderPaths = (
   functionNode: EsTreeNodeOfType<"ArrowFunctionExpression" | "FunctionExpression">,
@@ -613,6 +614,7 @@ export const displayName = defineRule({
         if (shouldUseCuratedBehavior) return;
         if (!isNodeOfType(node.parent, "ExportDefaultDeclaration")) return;
         if (!functionContainsReactRenderOutput(node, context.scopes, context.cfg)) return;
+        if (ignoreNamed && isNamedFunctionLike(node)) return;
         if (node.id) {
           const programRoot = findProgramRoot(node);
           if (programRoot && hasDisplayNameAssignment(node.id.name, programRoot)) return;
@@ -633,7 +635,10 @@ export const displayName = defineRule({
           reportAt(node as EsTreeNode);
           return;
         }
-        if (shouldReportHoCDisplayName(node as EsTreeNode, settings)) {
+        if (
+          shouldReportHoCDisplayName(node as EsTreeNode, settings) &&
+          !hasTypedDisplayNameAssignment({ node, scopes: context.scopes })
+        ) {
           if (shouldUseCuratedBehavior && hasNamedForwardRefFactoryResults(node, context.scopes)) {
             return;
           }

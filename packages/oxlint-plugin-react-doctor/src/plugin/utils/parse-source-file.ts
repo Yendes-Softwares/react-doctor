@@ -9,6 +9,7 @@ import {
 import { attachParentReferences } from "./attach-parent-references.js";
 import { recordContentProbe } from "./cross-file-probe-recorder.js";
 import type { EsTreeNode } from "./es-tree-node.js";
+import { normalizeFilename } from "./normalize-filename.js";
 
 // oxc's default transfer hands the AST over as one JSON string that
 // `JSON.parse` rebuilds on first `.program` access; raw transfer deserializes
@@ -60,6 +61,8 @@ export const parseCrossFileSource = (
 
 interface CacheEntry {
   readonly mtimeMs: number;
+  readonly ctimeMs: number;
+  readonly inode: number;
   readonly size: number;
   readonly program: EsTreeNode | null;
 }
@@ -69,6 +72,7 @@ export interface ParseSourceTextInput {
   readonly sourceText: string;
   readonly shouldAttachParentReferences?: boolean;
   readonly language?: ReturnType<typeof resolveLang>;
+  readonly readModule?: (module: ReturnType<typeof parseSync>["module"]) => void;
 }
 
 export const parseSourceText = ({
@@ -76,6 +80,7 @@ export const parseSourceText = ({
   sourceText,
   shouldAttachParentReferences = true,
   language,
+  readModule,
 }: ParseSourceTextInput): EsTreeNode | null => {
   try {
     const result = parseCrossFileSource(filename, sourceText, language);
@@ -83,6 +88,7 @@ export const parseSourceText = ({
     if (hasFatalError) return null;
     const parsedProgram = result.program as unknown as EsTreeNode;
     if (shouldAttachParentReferences) attachParentReferences(parsedProgram);
+    readModule?.(result.module);
     return parsedProgram;
   } catch {
     return null;
@@ -90,7 +96,7 @@ export const parseSourceText = ({
 };
 
 // Module-level cache of parsed Programs keyed by absolute file path and language.
-// Each entry stores the file's mtime + byte size at parse time so a
+// Each entry stores the file's timestamps, inode, and size at parse time so a
 // changed file invalidates the cache automatically. Storing `null`
 // for known-broken files prevents re-parsing the same .d.ts /
 // generated / unparseable file on every rule invocation.
@@ -116,15 +122,18 @@ const rememberParsedFile = (absoluteFilePath: string, entry: CacheEntry): void =
 // with parent references attached, or null when the file is missing
 // / too large / .d.ts-only / fails to parse.
 //
-// Cached by (absolute path, language, mtime, size). Re-parsing only happens
+// Cached by (absolute path, language, timestamps, inode, size). Re-parsing only happens
 // when one of those changes. Cache lives for the lifetime of the
 // Node process, which matches the way oxlint runs a single batch
 // of files per process.
 export const parseSourceFile = (
   absoluteFilePath: string,
   language: ReturnType<typeof resolveLang> = resolveLang(absoluteFilePath),
+  shouldSkipCache = false,
 ): EsTreeNode | null => {
-  const cacheKey = `${absoluteFilePath}\u0000${language}`;
+  const cacheFilePath =
+    process.platform === "win32" ? normalizeFilename(absoluteFilePath) : absoluteFilePath;
+  const cacheKey = `${cacheFilePath}\u0000${language}`;
   // Declaration files are constant-null regardless of the filesystem (absent,
   // present, any size — every branch below lands on `null`), so they are not
   // a dependency and record no probe. Everything else records its content
@@ -145,8 +154,14 @@ export const parseSourceFile = (
   if (!fileStat?.isFile()) return null;
   if (fileStat.size > CROSS_FILE_PARSE_MAX_BYTES) return null;
 
-  const cached = parseCache.get(cacheKey);
-  if (cached && cached.mtimeMs === fileStat.mtimeMs && cached.size === fileStat.size) {
+  const cached = shouldSkipCache ? undefined : parseCache.get(cacheKey);
+  if (
+    cached &&
+    cached.mtimeMs === fileStat.mtimeMs &&
+    cached.ctimeMs === fileStat.ctimeMs &&
+    cached.inode === fileStat.ino &&
+    cached.size === fileStat.size
+  ) {
     rememberParsedFile(cacheKey, cached);
     return cached.program;
   }
@@ -161,11 +176,14 @@ export const parseSourceFile = (
     absoluteFilePath.endsWith(".d.mts") ||
     absoluteFilePath.endsWith(".d.cts")
   ) {
-    rememberParsedFile(cacheKey, {
-      mtimeMs: fileStat.mtimeMs,
-      size: fileStat.size,
-      program: null,
-    });
+    if (!shouldSkipCache)
+      rememberParsedFile(cacheKey, {
+        mtimeMs: fileStat.mtimeMs,
+        ctimeMs: fileStat.ctimeMs,
+        inode: fileStat.ino,
+        size: fileStat.size,
+        program: null,
+      });
     return null;
   }
 
@@ -173,11 +191,14 @@ export const parseSourceFile = (
   try {
     sourceText = fs.readFileSync(absoluteFilePath, "utf8");
   } catch {
-    rememberParsedFile(cacheKey, {
-      mtimeMs: fileStat.mtimeMs,
-      size: fileStat.size,
-      program: null,
-    });
+    if (!shouldSkipCache)
+      rememberParsedFile(cacheKey, {
+        mtimeMs: fileStat.mtimeMs,
+        ctimeMs: fileStat.ctimeMs,
+        inode: fileStat.ino,
+        size: fileStat.size,
+        program: null,
+      });
     return null;
   }
 
@@ -187,16 +208,19 @@ export const parseSourceFile = (
     language,
   });
 
-  rememberParsedFile(cacheKey, {
-    mtimeMs: fileStat.mtimeMs,
-    size: fileStat.size,
-    program: parsedProgram,
-  });
+  if (!shouldSkipCache)
+    rememberParsedFile(cacheKey, {
+      mtimeMs: fileStat.mtimeMs,
+      ctimeMs: fileStat.ctimeMs,
+      inode: fileStat.ino,
+      size: fileStat.size,
+      program: parsedProgram,
+    });
   return parsedProgram;
 };
 
-// Exposed for tests. Production callers don't need to clear the
-// cache — the mtime/size key handles invalidation.
-export const __clearParseSourceFileCacheForTests = (): void => {
+export const resetParseSourceFileCache = (): void => {
   parseCache.clear();
 };
+
+export { resetParseSourceFileCache as __clearParseSourceFileCacheForTests };

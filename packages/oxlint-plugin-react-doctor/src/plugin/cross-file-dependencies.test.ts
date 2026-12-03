@@ -7,11 +7,15 @@ import {
   UNBOUNDED_CROSS_FILE_RULE_IDS,
   collectCrossFileDependencyProbes,
 } from "./cross-file-dependencies.js";
+import { runRule } from "../test-utils/run-rule.js";
 import { CROSS_FILE_RULE_IDS } from "./constants/cross-file-rule-ids.js";
+import { noAdjustStateOnPropChange } from "./rules/state-and-effects/no-adjust-state-on-prop-change.js";
+import { resetFilesystemCaches } from "./utils/reset-filesystem-caches.js";
 import {
   CROSS_FILE_BARREL_FOLLOW_DEPTH,
   DAYJS_STATE_UPDATER_DEPENDENCY_FOLLOW_DEPTH,
 } from "./constants/thresholds.js";
+import { normalizeFilename } from "./utils/normalize-filename.js";
 import { __clearParseSourceFileCacheForTests } from "./utils/parse-source-file.js";
 import { resetManifestCaches } from "./utils/read-nearest-package-manifest.js";
 import { resetCrossFileExportCaches } from "./utils/resolve-cross-file-function-export.js";
@@ -57,6 +61,172 @@ const collectFor = (absoluteFilePath: string, ruleIds: ReadonlyArray<string>) =>
 
 const fixturePath = (relativePath: string): string => path.join(temporaryDirectory, relativePath);
 
+describe("no-pass-data-to-parent stock editor cache admission", () => {
+  const sourceFor = (usage: string, extra = "") => `
+    import { useEffect as effect, useMemo, useRef, useState } from "react";
+    import EasyMDE from "easymde";
+
+    export function EditorChild({ onAvailable, expose }) {
+      const host = useRef(null);
+      const [wrapper, setWrapper] = useState(null);
+      effect(() => {
+        if (!host.current) return;
+        const instance = new EasyMDE({ element: host.current });
+        setWrapper(instance);
+        return () => instance.toTextArea();
+      }, []);
+      const editor = useMemo(() => { return wrapper?.codemirror; }, [wrapper?.codemirror]);
+      ${usage}
+      ${extra}
+      return <textarea ref={host} />;
+    }
+  `;
+
+  it.each([
+    "effect(() => { if (editor) onAvailable?.(editor); }, [editor, onAvailable]);",
+    "const notify = () => { if (editor) onAvailable?.(editor); }; effect(notify, [notify]);",
+  ])("refreshes a locally owned projection passed through an effect: %s", (usage) => {
+    const sourcePath = writeFixtureFile("src/EditorChild.tsx", sourceFor(usage));
+    expect(collectFor(sourcePath, ["no-pass-data-to-parent"])).toBeNull();
+  });
+
+  it.each([
+    ["effect(() => { if (editor) editor.focus(); }, [editor]);", ""],
+    ["const notify = () => onAvailable(editor);", ""],
+    ["effect(() => onAvailable(editor), [editor, onAvailable]);", "expose(wrapper);"],
+  ])("reuses an ordinary trace when the handoff shape is absent: %s", (usage, extra) => {
+    const sourcePath = writeFixtureFile("src/EditorChild.tsx", sourceFor(usage, extra));
+    expect(collectFor(sourcePath, ["no-pass-data-to-parent"])).not.toBeNull();
+  });
+});
+
+describe("no-effect-chain React provider dependencies", () => {
+  it("tracks identity updater and paired empty reset inputs through one rule", () => {
+    const sourcePath = writeFixtureFile(
+      "src/panel.tsx",
+      `
+import { createElement, useEffect, useMemo, useState } from "react";
+import { createRoot } from "react-dom/client";
+
+const Panel = ({ resetKey }) => {
+  const [value, setValue] = useState(0);
+  const [items, setItems] = useState([]);
+  const visibleItems = useMemo(() => items, [items]);
+  useEffect(() => {
+    setValue((previousValue) => previousValue);
+  }, [resetKey]);
+  useEffect(() => {
+    setItems([]);
+  }, [resetKey]);
+  return createElement("output", null, value, visibleItems.length);
+};
+
+export const paint = (host) => createRoot(host).render(createElement(Panel));
+`,
+    );
+
+    const trace = collectFor(sourcePath, ["no-effect-chain"]);
+
+    expect(
+      trace?.existencePaths.has(fixturePath("src/.react-doctor-unverified-react-import")),
+    ).toBe(true);
+    expect(trace?.existencePaths.has(fixturePath("src/node_modules/react-dom.js"))).toBe(true);
+  });
+});
+
+describe("no-derived-state SDK version dependencies", () => {
+  it.each([null, "null", '{"version":"2.34.0"}'])(
+    "records and replays installed metadata probes for type-only SDK imports: %s",
+    (installedManifest) => {
+      writeFixtureFile(
+        "package.json",
+        JSON.stringify({
+          dependencies: { "twilio-video": "^2.34.0" },
+        }),
+      );
+      const sourcePath = writeFixtureFile(
+        "src/snapshot.tsx",
+        `
+import type { Participant } from "twilio-video";
+export const readSnapshot = (remote: Participant) => remote.networkQualityLevel;
+`,
+      );
+      const installedPath = fixturePath("node_modules/twilio-video/package.json");
+      if (installedManifest !== null) {
+        writeFixtureFile("node_modules/twilio-video/package.json", installedManifest);
+      }
+      const cold = collectFor(sourcePath, ["no-derived-state"]);
+      const warm = collectFor(sourcePath, ["no-derived-state"]);
+      expect(cold).not.toBeNull();
+      expect(cold?.existencePaths.has(installedPath)).toBe(true);
+      expect(cold?.contentPaths.has(installedPath)).toBe(true);
+      expect(warm).toEqual(cold);
+    },
+  );
+});
+
+describe("no-adjust-state-on-prop-change", () => {
+  it("tracks the Vite config and its absent competitors for an imported hook", () => {
+    writeFixtureFile(
+      "package.json",
+      JSON.stringify({
+        private: true,
+        scripts: { build: "vite build" },
+        dependencies: { react: "19.2.3" },
+        devDependencies: { vite: "7.3.1", "@vitejs/plugin-react": "4.7.0" },
+      }),
+    );
+    const stockConfig = `
+      import { defineConfig } from "vite";
+      import react from "@vitejs/plugin-react";
+      export default defineConfig({ plugins: [react()] });`;
+    const configPath = writeFixtureFile("vite.config.ts", stockConfig);
+    const helperPath = writeFixtureFile(
+      "src/usePanel.ts",
+      `import { useState } from "react";
+      export function usePanel(onNotice) {
+        const [selection, setSelection] = useState(null);
+        const select = (value) => { setSelection(value); };
+        const notify = () => { onNotice(); };
+        return { selection, select, notify };
+      }`,
+    );
+    const consumer = `import { useEffect, useState } from "react";
+      import { usePanel } from "./usePanel";
+      export function Panel({ onNotice }) {
+        const { selection } = usePanel(onNotice);
+        const [draft, setDraft] = useState(false);
+        useEffect(() => { setDraft(false); }, [selection]);
+        return draft;
+      }`;
+    const panelPath = writeFixtureFile("src/Panel.tsx", consumer);
+    const diagnostics = () => {
+      const result = runRule(noAdjustStateOnPropChange, consumer, { filename: panelPath });
+      expect(result.parseErrors).toEqual([]);
+      return result.diagnostics;
+    };
+    expect(diagnostics()).toEqual([]);
+
+    const trace = collectFor(panelPath, ["no-adjust-state-on-prop-change"]);
+    expect(trace?.contentPaths.has(configPath)).toBe(true);
+    expect(trace?.contentPaths.has(helperPath)).toBe(true);
+    expect(trace?.existencePaths.has(fixturePath("vite.config.js"))).toBe(true);
+
+    writeFixtureFile(
+      "vite.config.ts",
+      `import { defineConfig } from "vite";
+      export default defineConfig({ resolve: { alias: { "./usePanel": "./alternate" } } });`,
+    );
+    resetFilesystemCaches();
+    expect(diagnostics()).toHaveLength(1);
+
+    writeFixtureFile("vite.config.ts", stockConfig);
+    writeFixtureFile("vite.config.js", "export default {};");
+    resetFilesystemCaches();
+    expect(diagnostics()).toHaveLength(1);
+  });
+});
+
 describe("collectCrossFileDependencyProbes — driver", () => {
   it("returns null for a rule without a collector (must degrade to unbounded)", () => {
     const appPath = writeFixtureFile("App.tsx", "export const App = () => null;\n");
@@ -79,6 +249,257 @@ describe("collectCrossFileDependencyProbes — driver", () => {
     expect(trace).not.toBeNull();
     expect(trace?.contentPaths.size).toBe(0);
     expect(trace?.existencePaths.size).toBe(0);
+  });
+});
+
+describe("no-effect-chain collector", () => {
+  const mountedEffect = `
+    import { useEffect as afterCommit, useState } from "react";
+    export function Panel({ visible }) {
+      const [ready, setReady] = useState(true);
+      afterCommit(() => {
+        if (!visible && !ready) {
+          setReady(true);
+        }
+      }, [visible, ready]);
+      return <output>{String(ready)}</output>;
+    }
+    export default Panel;
+  `;
+
+  it("keeps a potential caller-dependent effect fresh", () => {
+    const file = writeFixtureFile("Panel.tsx", mountedEffect);
+    expect(collectFor(file, ["no-effect-chain"])).toBeNull();
+  });
+
+  it.each([
+    [
+      "an effect in a locally analyzed component",
+      mountedEffect.replace("export default Panel;", ""),
+    ],
+    [
+      "an effect whose first condition is local",
+      mountedEffect.replace("!visible && !ready", "!ready && !visible"),
+    ],
+  ])("collects no cross-file inputs for %s", (_name, source) => {
+    const file = writeFixtureFile("Panel.tsx", source);
+    const trace = collectFor(file, ["no-effect-chain"]);
+    expect(trace).not.toBeNull();
+    expect(trace?.contentPaths.size).toBe(0);
+    expect(trace?.existencePaths.size).toBe(0);
+  });
+});
+
+describe("no-derived-useState dependency collector", () => {
+  it("records type-only record domains, input providers, and alias resolution probes on cached collections", () => {
+    const config = writeFixtureFile(
+      "tsconfig.json",
+      JSON.stringify({
+        compilerOptions: {
+          baseUrl: ".",
+          paths: { "@/*": ["src/*"] },
+        },
+      }),
+    );
+    const domain = writeFixtureFile(
+      "src/domain/index.ts",
+      "export interface Entity {slug:string;label:string}",
+    );
+    const input = writeFixtureFile(
+      "src/input.tsx",
+      "export const Field=({...props})=><input {...props}/>;",
+    );
+    const app = writeFixtureFile(
+      "src/App.tsx",
+      "import type {Entity} from '@/domain';import {Field} from './input';export const App=()=>null;",
+    );
+    const first = collectFor(app, ["no-derived-useState"]);
+    const cached = collectFor(app, ["no-derived-useState"]);
+    for (const trace of [first, cached]) {
+      expect(trace).not.toBeNull();
+      expect(trace?.contentPaths.has(config)).toBe(true);
+      expect(trace?.contentPaths.has(domain)).toBe(true);
+      expect(trace?.contentPaths.has(input)).toBe(true);
+      expect(trace?.existencePaths.has(fixturePath("src/domain.ts"))).toBe(true);
+      expect(trace?.existencePaths.has(fixturePath("src/domain.tsx"))).toBe(true);
+    }
+    expect([...(cached?.contentPaths ?? [])].sort()).toEqual(
+      [...(first?.contentPaths ?? [])].sort(),
+    );
+    expect([...(cached?.existencePaths ?? [])].sort()).toEqual(
+      [...(first?.existencePaths ?? [])].sort(),
+    );
+  });
+
+  it("records an absent record provider so adding it invalidates the verdict", () => {
+    const app = writeFixtureFile(
+      "src/App.tsx",
+      "import type {Entity} from './missing-domain';export const App=()=>null;",
+    );
+    const trace = collectFor(app, ["no-derived-useState"]);
+    expect(trace).not.toBeNull();
+    expect(trace?.existencePaths.has(fixturePath("src/missing-domain.ts"))).toBe(true);
+  });
+
+  it("records a controlled wrapper reached through a re-export", () => {
+    const input = writeFixtureFile(
+      "src/input.tsx",
+      "export const Field=({...props})=><textarea {...props}/>;",
+    );
+    const barrel = writeFixtureFile("src/controls.ts", "export {Field} from './input';");
+    const app = writeFixtureFile(
+      "src/App.tsx",
+      "import {Field} from './controls';export const App=()=>null;",
+    );
+    const trace = collectFor(app, ["no-derived-useState"]);
+    expect(trace?.contentPaths.has(barrel)).toBe(true);
+    expect(trace?.contentPaths.has(input)).toBe(true);
+  });
+});
+
+describe("exhaustive-deps local ref provider collector", () => {
+  it("tracks ancestor provider configuration for aliased named hook imports", () => {
+    const workspacePath = writeFixtureFile("pnpm-workspace.yaml", 'packages:\n  - "packages/*"\n');
+    const packagePath = writeFixtureFile(
+      "packages/panel/package.json",
+      JSON.stringify({ dependencies: { react: "19.2.3" } }),
+    );
+    const componentPath = writeFixtureFile(
+      "packages/panel/Panel.tsx",
+      'import { useRef as ref, useCallback as callback } from "react"; export const Panel = () => null;',
+    );
+
+    const trace = collectFor(componentPath, ["exhaustive-deps"]);
+
+    expect(trace?.contentPaths.has(packagePath)).toBe(true);
+    expect(trace?.contentPaths.has(workspacePath)).toBe(true);
+    expect(trace?.existencePaths.has(fixturePath("vite.config.ts"))).toBe(true);
+    expect(collectFor(componentPath, ["exhaustive-deps"])).toEqual(trace);
+  });
+
+  it("skips ref provider probes when the required imports are absent", () => {
+    writeFixtureFile("package.json", JSON.stringify({ dependencies: { react: "19.2.3" } }));
+    const componentPath = writeFixtureFile(
+      "Panel.tsx",
+      'import { useEffect } from "react"; export const Panel = () => null;',
+    );
+
+    const trace = collectFor(componentPath, ["exhaustive-deps"]);
+
+    expect(trace?.existencePaths.has(fixturePath("vite.config.ts"))).toBe(false);
+  });
+});
+
+describe("async-await-in-loop collector", () => {
+  it("records the selected timer helper and absent competing resolution paths", () => {
+    const providerPath = writeFixtureFile(
+      "scheduler/index.ts",
+      "export async function timeout(delay = 0) { await new Promise((resolve) => { setTimeout(() => resolve(), delay); }); }",
+    );
+    const sourcePath = writeFixtureFile(
+      "filter.ts",
+      'import { timeout as pause } from "./scheduler"; export async function run(rows) { for (const row of rows) { consume(row); await pause(); } }',
+    );
+    const trace = collectFor(sourcePath, ["async-await-in-loop"]);
+    expect(trace?.contentPaths.has(providerPath)).toBe(true);
+    expect(trace?.existencePaths.has(fixturePath("scheduler.ts"))).toBe(true);
+    expect(trace?.existencePaths.has(fixturePath("scheduler/index.js"))).toBe(true);
+    expect(trace?.existencePaths.has(fixturePath("scheduler/package.json"))).toBe(true);
+  });
+
+  it("keeps absence probes when a provider does not exist", () => {
+    const sourcePath = writeFixtureFile(
+      "filter.ts",
+      'import { timeout } from "./missing"; export async function run() { await timeout(); }',
+    );
+    const trace = collectFor(sourcePath, ["async-await-in-loop"]);
+    expect(trace?.contentPaths.size).toBe(0);
+    expect(trace?.existencePaths.has(fixturePath("missing.ts"))).toBe(true);
+    expect(trace?.existencePaths.has(fixturePath("missing/index.ts"))).toBe(true);
+  });
+});
+
+describe("no-chain-state-updates collector", () => {
+  it("bypasses the cache for a callback passed to an imported context timer", () => {
+    const path = writeFixtureFile(
+      "WithContextTimer.tsx",
+      `
+      import { useSchedule } from "./schedule";
+      function Widget() {
+        const { setTimeout: later } = useSchedule();
+        later(() => updateValue());
+        return null;
+      }
+    `,
+    );
+    expect(collectFor(path, ["no-chain-state-updates"])).toBeNull();
+  });
+
+  it("keeps a scheduler from a default export object eligible for the file cache", () => {
+    const filePath = writeFixtureFile(
+      "WithSchedulerObject.tsx",
+      `
+      import schedulers from "./schedulers";
+      const { useSchedule } = schedulers;
+      const { setTimeout: later } = useSchedule();
+      later(() => updateValue());
+    `,
+    );
+    expect(collectFor(filePath, ["no-chain-state-updates"])).not.toBeNull();
+  });
+
+  it("keeps a local scheduler eligible for the file cache", () => {
+    const path = writeFixtureFile(
+      "WithLocalScheduler.tsx",
+      `
+      import { helper } from "./schedule";
+      const { setTimeout: later } = { setTimeout: helper };
+      later(() => updateValue());
+    `,
+    );
+    const trace = collectFor(path, ["no-chain-state-updates"]);
+    expect(trace).not.toBeNull();
+    expect(trace?.contentPaths.size).toBe(0);
+    expect(trace?.existencePaths.has(fixturePath("schedule.ts"))).toBe(true);
+  });
+});
+
+describe("no-pass-live-state-to-parent Vite keyboard collector", () => {
+  it("records the absent build config and keeps configured effects fresh", () => {
+    const component = writeFixtureFile(
+      "packages/ui/src/hooks.ts",
+      'import { useEffect } from "react"; export const usePicker = () => useEffect(() => {}, []);',
+    );
+    const rules = ["no-pass-live-state-to-parent"];
+    const trace = collectFor(component, rules);
+    expect(trace?.existencePaths.has(fixturePath("packages/ui/vite.config.mts"))).toBe(true);
+    writeFixtureFile("packages/ui/vite.config.mts", "export default {};");
+    expect(collectFor(component, rules)).toBeNull();
+  });
+});
+
+describe("exhaustive-deps TSup collector", () => {
+  it.each([
+    'import { useMemo as memo } from "react";',
+    String.raw`import { useM\u0065mo as memo } from "react";`,
+  ])("records the missing TSup config for %s", (importSource) => {
+    const component = writeFixtureFile(
+      "src/components/Panel.tsx",
+      `${importSource}\nexport const Panel = () => memo(() => <main />, []);`,
+    );
+
+    const trace = collectFor(component, ["exhaustive-deps"]);
+    expect(trace?.existencePaths.has(fixturePath("tsup.config.ts"))).toBe(true);
+
+    writeFixtureFile("tsup.config.ts", "export default {};");
+    expect(collectFor(component, ["exhaustive-deps"])).toBeNull();
+  });
+
+  it("keeps source without a memo eligible for replay", () => {
+    writeFixtureFile("tsup.config.ts", "export default {};");
+    const component = writeFixtureFile("src/Panel.tsx", "export const Panel = () => <main />;");
+
+    expect(collectFor(component, ["exhaustive-deps"])).not.toBeNull();
   });
 });
 
@@ -105,6 +526,40 @@ describe("no-hydration-branch-on-browser-global collector", () => {
 });
 
 describe("effect-needs-cleanup provider dependency collection", () => {
+  it("tracks the same compiler and provider probes for a local native host alias", () => {
+    const config = writeFixtureFile("tsconfig.json", '{"compilerOptions":{"jsx":"react-jsx"}}');
+    const packageManifest = writeFixtureFile(
+      "package.json",
+      '{"dependencies":{"react":"19.2.3","react-dom":"19.2.3"}}',
+    );
+    const source = `import { useCallback, useRef } from "react";
+      function Panel() {
+        const attached = useRef(null);
+        const onScroll = () => {};
+        const bind = useCallback((node) => {
+          if (node) {
+            attached.current = node;
+            node.addEventListener("scroll", onScroll);
+          } else if (attached.current) {
+            attached.current.removeEventListener("scroll", onScroll);
+          }
+        }, [onScroll]);
+        return <div ref={bind} />;
+      }
+      export function App() { return <Panel />; }`;
+    const filename = "src/Panel.tsx";
+    const direct = writeFixtureFile(filename, source);
+    const directTrace = collectFor(direct, ["effect-needs-cleanup"]);
+    expect(directTrace?.contentPaths.has(config)).toBe(true);
+    expect(directTrace?.contentPaths.has(packageManifest)).toBe(true);
+    expect(directTrace?.existencePaths.has(fixturePath("vite.config.ts"))).toBe(true);
+    const alias = writeFixtureFile(
+      filename,
+      source.replace("return <div", 'const Host = "div"; return <Host'),
+    );
+    expect(collectFor(alias, ["effect-needs-cleanup"])).toEqual(directTrace);
+  });
+
   it("refreshes DotLottie provider decisions when the focal file is cached", () => {
     const consumer = writeFixtureFile(
       "Playback.tsx",
@@ -113,6 +568,42 @@ describe("effect-needs-cleanup provider dependency collection", () => {
     const unrelated = writeFixtureFile("Other.ts", "export const progress = 0;");
     expect(collectFor(consumer, ["effect-needs-cleanup"])).toBeNull();
     expect(collectFor(unrelated, ["effect-needs-cleanup"])).not.toBeNull();
+  });
+});
+
+describe("no-array-index-as-key collector", () => {
+  it("keeps map runtime configuration probes when literal reduction selects an unknown JSX dialect", () => {
+    writeFixtureFile("tsconfig.json", JSON.stringify({ extends: "./missing-config.json" }));
+    const view = writeFixtureFile(
+      "App.tsx",
+      `
+        export const MapLegend = () => ["alpha"].map((tone, index) => <span key={index}>{tone}</span>);
+        export function ReduceLegend() {
+          return ["alpha"].reduce((items, tone, index) => {
+            items.push(<span key={index}>{tone}</span>);
+            return items;
+          }, []);
+        }
+      `,
+    );
+    const traces = [
+      collectFor(view, ["no-array-index-as-key"]),
+      collectFor(view, ["no-array-index-as-key"]),
+    ];
+    for (const trace of traces) {
+      expect(trace?.existencePaths.has(fixturePath("vite.config.ts"))).toBe(true);
+    }
+    expect(traces[1]).toEqual(traces[0]);
+  });
+
+  it("only bypasses replay for files that might use the cross-file Embla proof", () => {
+    const source = writeFixtureFile("src/Rows.tsx", "export const labels = ['a', 'b'];");
+    const focal = writeFixtureFile(
+      "src/Dots.tsx",
+      'import useCarousel from "embla-carousel-react";',
+    );
+    expect(collectFor(source, ["no-array-index-as-key"])).not.toBeNull();
+    expect(collectFor(focal, ["no-array-index-as-key"])).toBeNull();
   });
 });
 
@@ -275,6 +766,55 @@ it("tracks the imported handler provider and its unresolved React remap", () => 
   expect(trace?.contentPaths.has(unrelated)).toBe(false);
 });
 
+describe("no-array-index-as-key external store collector", () => {
+  it("records the existing and possible nearer importing manifests on warm reads", () => {
+    const manifest = writeFixtureFile("package.json", '{"name":"fixture"}');
+    const file = writeFixtureFile(
+      "src/Root.tsx",
+      'import { useSyncExternalStore } from "use-sync-external-store/shim";',
+    );
+    const nearerManifest = fixturePath("src/package.json");
+
+    collectFor(file, ["no-array-index-as-key"]);
+    const warm = collectFor(file, ["no-array-index-as-key"]);
+    expect(warm?.contentPaths.has(manifest)).toBe(true);
+    expect(warm?.existencePaths.has(nearerManifest)).toBe(true);
+
+    writeFixtureFile("src/package.json", '{"name":"browser","browser":{"react":"./react.js"}}');
+    resetManifestCaches();
+    const changed = collectFor(file, ["no-array-index-as-key"]);
+    expect(changed?.contentPaths.has(nearerManifest)).toBe(true);
+    expect(changed?.contentPaths.has(manifest)).toBe(false);
+  });
+
+  it("records compiler configuration and nearer shim package candidates", () => {
+    writeFixtureFile("package.json", '{"name":"fixture"}');
+    const file = writeFixtureFile(
+      "src/Root.tsx",
+      'import { useSyncExternalStore } from "use-sync-external-store/shim";',
+    );
+    const config = fixturePath("next.config.mjs");
+    const missingShim = path.join(
+      path.dirname(fs.realpathSync(file)),
+      "node_modules",
+      "use-sync-external-store",
+    );
+
+    const trace = collectFor(file, ["no-array-index-as-key"]);
+    expect(trace?.existencePaths.has(config)).toBe(true);
+    expect(trace?.existencePaths.has(missingShim)).toBe(true);
+    expect(trace?.realpathPaths.has(normalizeFilename(file))).toBe(true);
+    expect(trace?.realpathPaths.has(missingShim)).toBe(true);
+
+    writeFixtureFile(
+      "next.config.mjs",
+      'export default { turbopack: { resolveAlias: { "use-sync-external-store/shim": "./local" } } };',
+    );
+    const after = collectFor(file, ["no-array-index-as-key"]);
+    expect(after?.contentPaths.has(config)).toBe(true);
+  });
+});
+
 describe("effect value helper collectors", () => {
   const affectedRuleIds = [
     "client-passive-event-listeners",
@@ -382,6 +922,30 @@ export const App = ({ items }) => {
 });
 
 describe("no-side-effect-in-state-updater-function collector", () => {
+  it("records a relative consumer's own React redirect and resolver inputs", () => {
+    writeFixtureFile(
+      "src/gate/use-gate.ts",
+      'import { useEffect } from "react"; export const useGate = (ref) => useEffect(() => {}, [ref]);',
+    );
+    writeFixtureFile(
+      "src/gate/tsconfig.json",
+      '{"compilerOptions":{"baseUrl":".","paths":{"react":["./react-adapter.ts"]}}}',
+    );
+    writeFixtureFile("src/gate/react-adapter.ts", "export const useEffect = (...args) => args;");
+    const appPath = writeFixtureFile(
+      "src/App.tsx",
+      'import { useState } from "react"; import { useGate } from "./gate/use-gate"; export const App = () => { const [value, setValue] = useState(0); const gate = useGate(value); setValue(previous => gate(previous)); return null; };',
+    );
+    const trace = collectFor(appPath, ["no-side-effect-in-state-updater-function"]);
+    expect(trace?.existencePaths.has(fixturePath("src/gate/use-gate.js"))).toBe(true);
+    expect(trace?.existencePaths.has(fixturePath("src/gate/use-gate.web.ts"))).toBe(true);
+    expect(trace?.contentPaths.has(fixturePath("src/gate/tsconfig.json"))).toBe(true);
+    expect(
+      trace?.contentPaths.has(fixturePath("src/gate/react-adapter.ts")) ||
+        trace?.existencePaths.has(fixturePath("src/gate/react-adapter.ts")),
+    ).toBe(true);
+  });
+
   it("records an imported Day.js wrapper and its alias configuration", () => {
     writeFixtureFile("jsconfig.json", `{ "compilerOptions": { "baseUrl": "src" } }\n`);
     writeFixtureFile("src/utils/dayjs.ts", `import dayjs from "dayjs"; export default dayjs;\n`);
@@ -631,6 +1195,33 @@ describe("forwarded Hook dependency collectors", () => {
 });
 
 describe("browser render guard collector", () => {
+  it("records absent competing files for a direct imported predicate", () => {
+    writeFixtureFile("package.json", "{}");
+    const nextConfigPath = writeFixtureFile("next.config.js", "module.exports = {};");
+    writeFixtureFile(
+      "tsconfig.json",
+      JSON.stringify({ compilerOptions: { paths: { "@/*": ["./src/*"] } } }),
+    );
+    const guardPath = writeFixtureFile(
+      "src/guard.ts",
+      'export const isBrowser = () => typeof window !== "undefined";',
+    );
+    const componentPath = writeFixtureFile(
+      "src/Panel.tsx",
+      `import { isBrowser } from "@/guard";
+export const Panel = () => <section>{isBrowser() && document.title}</section>;
+`,
+    );
+
+    const trace = collectFor(componentPath, ["no-unguarded-browser-global-in-render-or-hook-init"]);
+    expect(trace?.contentPaths.has(guardPath)).toBe(true);
+    expect(trace?.existencePaths.has(fixturePath("src/guard.js"))).toBe(true);
+    expect(trace?.existencePaths.has(fixturePath("src/guard.tsx"))).toBe(true);
+    expect(trace?.contentPaths.has(fixturePath("src/tsconfig.json"))).toBe(true);
+    expect(trace?.contentPaths.has(nextConfigPath)).toBe(true);
+    expect(trace?.existencePaths.has(fixturePath("next.config.ts"))).toBe(true);
+  });
+
   it("records package, alias, re-export, and imported Hook content on repeat collections", () => {
     writeFixtureFile(
       "package.json",
@@ -989,6 +1580,32 @@ describe("imported hook getter dependencies", () => {
     expect(trace?.contentPaths).toContain(barrelPath);
     expect(trace?.contentPaths).toContain(recordPath);
   });
+
+  it("re-lints CommonJS utility calls whose resolution can change with filesystem identity", () => {
+    const consumer = writeFixtureFile(
+      "src/consumer.js",
+      `
+        const { usePathFormat } = require("../utils/format");
+        async function loadPaths(pattern) { return usePathFormat(pattern + ".demo"); }
+        module.exports = loadPaths;
+      `,
+    );
+    expect(collectFor(consumer, ["rules-of-hooks"])).toBeNull();
+  });
+
+  it("keeps unrelated CommonJS calls eligible for the sidecar cache", () => {
+    const consumer = writeFixtureFile(
+      "src/consumer.js",
+      `
+        const { formatPath } = require("../utils/format");
+        function loadPaths(pattern) { return formatPath(pattern + ".demo"); }
+        module.exports = loadPaths;
+      `,
+    );
+    const trace = collectFor(consumer, ["rules-of-hooks"]);
+    expect(trace).not.toBeNull();
+    expect(trace?.contentPaths.size).toBe(0);
+  });
 });
 
 it("records the API Platform provider manifest", () => {
@@ -1017,4 +1634,335 @@ describe("Splide event-vector dependencies", () => {
     expect(warm?.existencePaths).toEqual(cold?.existencePaths);
     expect(cold?.existencePaths.size).toBeGreaterThan(0);
   });
+});
+
+it("records Next Pages package, routing configuration and root-pages probes", () => {
+  const manifest = writeFixtureFile(
+    "package.json",
+    JSON.stringify({ dependencies: { next: "16.0.0" } }),
+  );
+  const page = writeFixtureFile(
+    "src/pages/index.tsx",
+    'import { useState } from "react"; const home = () => { useState(0); return <main />; }; export default home;',
+  );
+  const trace = collectFor(page, ["rules-of-hooks"]);
+  expect(trace?.contentPaths).toContain(manifest);
+  for (const filename of [
+    "next.config.js",
+    "next.config.mjs",
+    "next.config.cjs",
+    "next.config.ts",
+    "next.config.mts",
+    "next.config.cts",
+    "pages",
+  ]) {
+    expect(trace?.existencePaths).toContain(fixturePath(filename));
+  }
+});
+
+describe("Splide event-vector dependencies", () => {
+  it("retains provider contents and negative resolution probes on cold and warm collection", () => {
+    const providerPath = writeFixtureFile(
+      "event-list.ts",
+      'export const subscriptions = [["ready", "onReady"]];',
+    );
+    const appPath = writeFixtureFile(
+      "GalleryView.tsx",
+      'import { subscriptions } from "./event-list"; export const value = subscriptions;',
+    );
+    const cold = collectFor(appPath, ["class-component-missing-component-will-unmount-teardown"]);
+    const warm = collectFor(appPath, ["class-component-missing-component-will-unmount-teardown"]);
+    expect(cold?.contentPaths.has(providerPath)).toBe(true);
+    expect(warm?.contentPaths).toEqual(cold?.contentPaths);
+    expect(warm?.existencePaths).toEqual(cold?.existencePaths);
+    expect(cold?.existencePaths.size).toBeGreaterThan(0);
+  });
+});
+
+describe("no-array-index-as-key collector", () => {
+  it("records config inheritance and missing React alias entry candidates for an aliased memo import", () => {
+    const configPath = writeFixtureFile(
+      "tsconfig.json",
+      JSON.stringify({ extends: "./config/base" }),
+    );
+    const baseConfigPath = writeFixtureFile(
+      "config/base.json",
+      JSON.stringify({ compilerOptions: { paths: { react: ["./react-shim"] } } }),
+    );
+    const manifestPath = writeFixtureFile(
+      "config/react-shim/package.json",
+      JSON.stringify({ main: "./entry" }),
+    );
+    const componentPath = writeFixtureFile(
+      "src/App.tsx",
+      'import { memo as wrap } from "react";\nexport default wrap(() => <ul />);\n',
+    );
+
+    const trace = collectFor(componentPath, ["no-array-index-as-key"]);
+
+    expect(trace?.contentPaths.has(fixturePath("src/tsconfig.json"))).toBe(true);
+    expect(trace?.contentPaths.has(fixturePath("src/jsconfig.json"))).toBe(true);
+    expect(trace?.contentPaths.has(configPath)).toBe(true);
+    expect(trace?.contentPaths.has(baseConfigPath)).toBe(true);
+    expect(trace?.contentPaths.has(manifestPath)).toBe(true);
+    expect(trace?.existencePaths.has(fixturePath("config/react-shim/entry.ts"))).toBe(true);
+    expect(trace?.existencePaths.has(fixturePath("config/react-shim/index.ts"))).toBe(true);
+    expect(collectFor(componentPath, ["no-array-index-as-key"])).toEqual(trace);
+  });
+});
+
+describe("TanStack form facade hook dependency probes", () => {
+  it.each(["./form", "@forms/api"])(
+    "tracks the selected facade and resolution for %s",
+    (source) => {
+      const configPath = writeFixtureFile(
+        "tsconfig.json",
+        JSON.stringify({
+          compilerOptions: { baseUrl: ".", paths: { "@forms/api": ["src/form/index.ts"] } },
+        }),
+      );
+      const providerPath = writeFixtureFile(
+        "src/form/index.ts",
+        `
+      import {createFormHook} from "@tanstack/react-form";
+      export const {withForm}=createFormHook({});
+    `,
+      );
+      const consumerPath = writeFixtureFile(
+        "src/Panel.tsx",
+        `
+      import {withForm} from "${source}"; import {useState} from "react";
+      const Form=withForm({render:()=>{useState(0);return <div/>}});
+      export const Panel=()=><Form/>;
+    `,
+      );
+      const trace = collectFor(consumerPath, ["rules-of-hooks"]);
+      expect(trace).not.toBeNull();
+      expect(trace?.contentPaths.has(providerPath)).toBe(true);
+      if (source === "@forms/api") expect(trace?.contentPaths.has(configPath)).toBe(true);
+      else expect(trace?.existencePaths.has(fixturePath("src/form.ts"))).toBe(true);
+    },
+  );
+});
+
+it("tracks the deferred memo supplier, manifest and alternative module paths", () => {
+  const manifest = writeFixtureFile("package.json", JSON.stringify({ private: true }));
+  const factory = writeFixtureFile(
+    "src/schedule.ts",
+    "export function createTask(run) { let timer; return () => { timer = setTimeout(run); }; }",
+  );
+  const entry = writeFixtureFile(
+    "src/view.tsx",
+    `import { useMemo as memo } from "react";
+     import { createTask } from "./schedule";
+     export function View({ enabled }) {
+       const pending = memo(() => {
+         if (!enabled) return;
+         return createTask(() => {});
+       }, [enabled ? true : false]);
+     }`,
+  );
+  const cold = collectFor(entry, ["exhaustive-deps"]);
+  const warm = collectFor(entry, ["exhaustive-deps"]);
+  expect(cold?.contentPaths).toContain(factory);
+  expect(cold?.contentPaths).toContain(manifest);
+  expect(cold?.existencePaths).toContain(fixturePath("src/schedule.native.ts"));
+  expect(cold?.existencePaths).toContain(fixturePath("src/schedule.js"));
+  expect(cold?.existencePaths).toContain(normalizeFilename(entry));
+  expect(warm?.contentPaths).toEqual(cold?.contentPaths);
+  expect(warm?.existencePaths).toEqual(cold?.existencePaths);
+});
+
+describe("native event writer host dependencies", () => {
+  it.each(["no-derived-state", "no-derived-state-effect"])(
+    "records the provider and transitive declaration-only imports for %s",
+    (ruleId) => {
+      writeFixtureFile("src/shape.ts", 'import { Props } from "./props"; export { Props };');
+      writeFixtureFile("src/props.ts", "export interface Props { active: boolean }");
+      writeFixtureFile(
+        "src/context.ts",
+        'import { createContext } from "react"; export const PanelContext = createContext(null);',
+      );
+      const app = writeFixtureFile(
+        "src/Panel.tsx",
+        `import "./shape";
+import { PanelContext } from "./context";
+export const Panel = () => <PanelContext.Provider value={null}><button>Toggle</button></PanelContext.Provider>;
+`,
+      );
+      for (const trace of [collectFor(app, [ruleId]), collectFor(app, [ruleId])]) {
+        expect(trace?.contentPaths.has(fixturePath("src/context.ts"))).toBe(true);
+        expect(trace?.contentPaths.has(fixturePath("src/shape.ts"))).toBe(true);
+        expect(trace?.contentPaths.has(fixturePath("src/props.ts"))).toBe(true);
+      }
+    },
+  );
+});
+
+describe("no-effect-chain compiler-dependent disposal collector", () => {
+  it("bypasses the cache for the same imported cleanup factory shape as the rule", () => {
+    const file = writeFixtureFile(
+      "Composed.tsx",
+      `
+      import * as React from "react";
+      import { cleanup } from "./helpers";
+      function Widget() {
+        React.useEffect(() => cleanup(cancel, subscribe("x", () => {})), [state]);
+      }
+    `,
+    );
+    expect(collectFor(file, ["no-effect-chain"])).toBeNull();
+  });
+
+  it("keeps a default export object outside the named-import admission", () => {
+    const file = writeFixtureFile(
+      "Record.tsx",
+      `
+      import * as React from "react";
+      import helpers from "./helpers";
+      const { cleanup } = helpers;
+      function Widget() {
+        React.useEffect(() => cleanup(cancel, subscribe("x", () => {})), [state]);
+      }
+    `,
+    );
+    expect(collectFor(file, ["no-effect-chain"])).not.toBeNull();
+  });
+
+  it("keeps a local cleanup factory eligible for the file cache", () => {
+    const file = writeFixtureFile(
+      "Local.tsx",
+      `
+      import * as React from "react";
+      const cleanup = (first, second) => () => {};
+      function Widget() {
+        React.useEffect(() => cleanup(cancel, subscribe("x", () => {})), [state]);
+      }
+    `,
+    );
+    expect(collectFor(file, ["no-effect-chain"])).not.toBeNull();
+  });
+});
+
+it("records nested Motion provider probe state", () => {
+  const manifest = writeFixtureFile(
+    "package.json",
+    JSON.stringify({ dependencies: { "framer-motion": "^11.11.1", react: "18.3.1" } }),
+  );
+  const entry = writeFixtureFile(
+    "src/Tracker.tsx",
+    'import { useScroll } from "framer-motion"; export const Tracker = () => useScroll();',
+  );
+  const trace = collectFor(entry, ["effect-needs-cleanup"]);
+  expect(trace?.contentPaths.has(manifest)).toBe(true);
+  expect(trace?.contentPaths.has(fixturePath("src/tsconfig.json"))).toBe(true);
+  expect(trace?.contentPaths.has(fixturePath("src/pnpm-workspace.yaml"))).toBe(true);
+  expect(trace?.existencePaths.has(fixturePath("src/next.config.mjs"))).toBe(true);
+  expect(trace?.existencePaths.has(fixturePath("src/gatsby-node.ts"))).toBe(true);
+  expect(trace?.existencePaths.has(fixturePath("src/tsconfig.json"))).toBe(true);
+  fs.mkdirSync(fixturePath("src/tsconfig.json"));
+  const unreadable = collectFor(entry, ["effect-needs-cleanup"]);
+  expect(unreadable?.existencePaths.has(fixturePath("src/tsconfig.json"))).toBe(true);
+});
+
+it("records React provider inputs for a shared window timeout", () => {
+  writeFixtureFile("package.json", JSON.stringify({ dependencies: { react: "19.2.7" } }));
+  const entry = writeFixtureFile(
+    "src/App.tsx",
+    'import { useEffect } from "react"; useEffect(() => { clearTimeout(handle); setTimeout(run, 10); window.addEventListener("focus", run); return () => window.removeEventListener("focus", run); }, []);',
+  );
+  const configFile = fixturePath("src/tsconfig.json");
+  expect(fs.existsSync(configFile)).toBe(false);
+  expect(collectFor(entry, ["effect-needs-cleanup"])?.contentPaths.has(configFile)).toBe(true);
+  writeFixtureFile(
+    "src/tsconfig.json",
+    JSON.stringify({ compilerOptions: { paths: { react: ["./provider"] } } }),
+  );
+  expect(collectFor(entry, ["effect-needs-cleanup"])?.contentPaths.has(configFile)).toBe(true);
+});
+
+describe("exhaustive-deps verified Boolean branches", () => {
+  it("bypasses the sidecar cache only for a supported named-route candidate", () => {
+    const fixture = `
+      import * as React from "react";
+      export function View({ config: { enabled }, entries }: any) {
+        React.useEffect(() => { if (enabled && entries.length) consume(entries); }, []);
+        return null;
+      }
+    `;
+    const candidate = writeFixtureFile("verified-boolean-branch.tsx", fixture);
+    const ordinary = writeFixtureFile(
+      "ordinary-boolean-branch.tsx",
+      fixture.replace("enabled &&", "enabled ||"),
+    );
+    expect(collectFor(candidate, ["exhaustive-deps"])).toBeNull();
+    expect(collectFor(ordinary, ["exhaustive-deps"])).not.toBeNull();
+  });
+});
+
+it("records the React provider inputs for a memoized paired listener without a ref", () => {
+  const configFile = writeFixtureFile(
+    "src/tsconfig.json",
+    JSON.stringify({ compilerOptions: { paths: { react: ["./provider"] } } }),
+  );
+  writeFixtureFile("package.json", JSON.stringify({ dependencies: { react: "19.2.7" } }));
+  const entry = writeFixtureFile(
+    "src/App.tsx",
+    'import { useCallback, useEffect } from "react"; const stable = new Set(); const off = () => {}; useEffect(useCallback(off, []), []);',
+  );
+  expect(collectFor(entry, ["effect-needs-cleanup"])?.contentPaths.has(configFile)).toBe(true);
+});
+
+it("records React configuration for private mapped timer cleanup", () => {
+  writeFixtureFile("package.json", JSON.stringify({ dependencies: { react: "19.2.7" } }));
+  const entry = writeFixtureFile(
+    "src/use-timeout-batch.ts",
+    `
+    import { useEffect } from "react";
+
+    export function useTimeoutBatch(paused: boolean) {
+      let lastDelay = 0;
+      useEffect(() => {
+        if (paused) return;
+        const handles = [0, 40, 65].map((delay) => {
+          if (delay === 0) return;
+          return setTimeout(() => { lastDelay = delay; }, delay);
+        });
+        return () => {
+          handles.forEach((handle) => handle && clearTimeout(handle));
+        };
+      }, [paused]);
+      return lastDelay;
+    }
+  `,
+  );
+  const configFile = fixturePath("src/tsconfig.json");
+  expect(collectFor(entry, ["effect-needs-cleanup"])?.contentPaths.has(configFile)).toBe(true);
+  writeFixtureFile(
+    "src/tsconfig.json",
+    JSON.stringify({ compilerOptions: { paths: { react: ["./provider"] } } }),
+  );
+  expect(collectFor(entry, ["effect-needs-cleanup"])?.contentPaths.has(configFile)).toBe(true);
+});
+
+it("records React configuration for memoized string tokens", () => {
+  writeFixtureFile("package.json", JSON.stringify({ dependencies: { react: "19.2.7" } }));
+  const entry = writeFixtureFile(
+    "src/use-tokens.ts",
+    `
+import { useMemo } from "react";
+export function useSelectedTokens(value: unknown) {
+  const raw = typeof value === "string" ? value : "";
+  const tokens = raw.split(",").map((token) => token.trim()).filter(Boolean);
+  return useMemo(() => new Set(tokens), [raw]);
+}
+`,
+  );
+  const configFile = fixturePath("src/tsconfig.json");
+  expect(collectFor(entry, ["exhaustive-deps"])?.contentPaths.has(configFile)).toBe(true);
+  writeFixtureFile(
+    "src/tsconfig.json",
+    JSON.stringify({ compilerOptions: { paths: { react: ["./provider"] } } }),
+  );
+  expect(collectFor(entry, ["exhaustive-deps"])?.contentPaths.has(configFile)).toBe(true);
 });

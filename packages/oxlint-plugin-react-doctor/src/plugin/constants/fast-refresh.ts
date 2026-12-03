@@ -15,6 +15,73 @@ export const FAST_REFRESH_CONFIG_FILENAMES = [
   "rspack.config.js",
 ] as const;
 
+export const RUNTIME_BUILD_CONFIG_FILENAMES = [
+  ...FAST_REFRESH_CONFIG_FILENAMES,
+  "next.config.js",
+  "next.config.mjs",
+  "next.config.ts",
+  "rollup.config.cjs",
+  "rollup.config.js",
+  "rollup.config.mjs",
+  "rollup.config.ts",
+] as const;
+
+export const MOTION_PROVIDER_CONFIG_FILENAMES = [
+  "gatsby-node.js",
+  "gatsby-node.ts",
+  "gatsby-node.mjs",
+  "gatsby-config.js",
+  "gatsby-config.ts",
+  "gatsby-config.mjs",
+  "metro.config.js",
+  "metro.config.cjs",
+  "metro.config.mjs",
+  "metro.config.ts",
+  ".pnpmfile.cjs",
+  "pnpmfile.cjs",
+] as const;
+
+export const REACT_IMPORT_TRANSFORM_CONFIG_FILENAMES = [
+  "babel.config.json",
+  "babel.config.js",
+  "babel.config.cjs",
+  "babel.config.mjs",
+  "babel.config.cts",
+  ".babelrc",
+  ".babelrc.json",
+  ".babelrc.js",
+  ".babelrc.cjs",
+  ".babelrc.mjs",
+  ".babelrc.cts",
+  ".swcrc",
+  ".parcelrc",
+] as const;
+
+export const REACT_TEST_PROVIDER_CONFIG_FILENAMES = [
+  "vitest.config.ts",
+  "vitest.config.mts",
+  "vitest.config.cts",
+  "vitest.config.js",
+  "vitest.config.mjs",
+  "vitest.config.cjs",
+  "vitest.workspace.ts",
+  "vitest.workspace.mts",
+  "vitest.workspace.cts",
+  "vitest.workspace.js",
+  "vitest.workspace.mjs",
+  "vitest.workspace.cjs",
+  "vitest.workspace.json",
+  "vitest.projects.js",
+  "vitest.projects.ts",
+  "vitest.projects.json",
+  "jest.config.ts",
+  "jest.config.cts",
+  "jest.config.js",
+  "jest.config.mjs",
+  "jest.config.cjs",
+  "jest.config.json",
+] as const;
+
 export const MINIMUM_FAST_REFRESH_VERSIONS = {
   dumi: { major: 2, minor: 0 },
   expo: { major: 36, minor: 0 },

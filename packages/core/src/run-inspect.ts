@@ -12,6 +12,7 @@ import { dedupeRelatedDiagnostics } from "./utils/dedupe-related-diagnostics.js"
 import { isPathInsideDirectory } from "./utils/is-path-inside-directory.js";
 import { scrubSensitivePaths } from "./utils/scrub-sensitive-paths.js";
 import { sortDiagnosticsStable } from "./utils/sort-diagnostics-stable.js";
+import { stripPropResetGroupContext } from "./utils/strip-prop-reset-group-context.js";
 import { buildDiagnosticPipeline } from "./build-diagnostic-pipeline.js";
 import { resolveRuleSeverityOverride } from "./resolve-rule-severity-override.js";
 import { buildRuleSeverityControls } from "./build-rule-severity-controls.js";
@@ -87,7 +88,7 @@ interface SupplyChainForkResult {
   readonly timedOut: boolean;
 }
 
-const NO_HOOKS: Required<InspectHooks<never>> = {
+const NO_HOOKS: Required<Pick<InspectHooks<never>, "beforeLint" | "afterLint">> = {
   beforeLint: () => Effect.void,
   afterLint: () => Effect.void,
 };
@@ -662,6 +663,9 @@ export const runInspect = <HooksR = never>(
         project,
         includePaths: lintIncludePaths ?? undefined,
         precomputedSourceFiles: precomputedLintSourceFiles,
+        jsxRuntimeConfigRoot: input.jsxRuntimeConfigRoot,
+        reactStateProviderScope: input.reactStateProviderScope,
+        onReactStateProviderSnapshot: hooks.onReactStateProviderSnapshot,
         nodeBinaryPath: input.nodeBinaryPath,
         customRulesOnly: input.customRulesOnly,
         respectInlineDisables: input.respectInlineDisables,
@@ -682,6 +686,7 @@ export const runInspect = <HooksR = never>(
         onFileCoverage: (coverage) => {
           lintFileCoverageState.value = coverage;
         },
+        onJsxRuntimeConfigSnapshot: hooks.onJsxRuntimeConfigSnapshot,
         onCacheStats: (cacheHitFileCount, totalConsideredFileCount) => {
           lintCacheHitFileCount = cacheHitFileCount;
           lintCacheTotalFileCount = totalConsideredFileCount;
@@ -735,7 +740,11 @@ export const runInspect = <HooksR = never>(
           ),
         );
     const lintCollected = dedupeRelatedDiagnostics(filteredLintDiagnostics);
-    yield* Effect.forEach(lintCollected, reporterService.emit, { discard: true });
+    yield* Effect.forEach(
+      lintCollected,
+      (diagnostic) => reporterService.emit(stripPropResetGroupContext(diagnostic)),
+      { discard: true },
+    );
     const lintFailureState = yield* Ref.get(lintFailure);
     yield* afterLint(lintFailureState.didFail);
 
@@ -845,13 +854,16 @@ export const runInspect = <HooksR = never>(
     // reproducible run-to-run, independent of the (parallel, cost-reordered)
     // lint arrival order.
     const finalDiagnostics: ReadonlyArray<Diagnostic> = sortDiagnosticsStable(
-      assignFixGroups([
-        ...envCollected,
-        ...securityScanCollected,
-        ...supplyChainCollected,
-        ...lintCollected,
-        ...maintainabilityCollected,
-      ]),
+      assignFixGroups(
+        [
+          ...envCollected,
+          ...securityScanCollected,
+          ...supplyChainCollected,
+          ...lintCollected,
+          ...maintainabilityCollected,
+        ],
+        scanDirectory,
+      ),
     );
 
     const { repo, sha, defaultBranch, githubViewerPermission } =

@@ -22,6 +22,7 @@ export const materializeBaselineFiles = (input: {
   baseFiles?: ReadonlyArray<string>;
   headFiles?: ReadonlyArray<string>;
   tempDirectory: string;
+  hasExternalJsxRuntimeConfig?: boolean;
 }): Promise<BaselineMaterializedTree | null> =>
   Effect.runPromise(
     Effect.gen(function* () {
@@ -36,10 +37,23 @@ export const materializeBaselineFiles = (input: {
       const untrackedFiles = diffPlan?.untrackedFiles ?? [];
       if (baseFiles === undefined || headFiles === undefined) return null;
       const files = [...new Set([...input.files, ...baseFiles])];
+      const providerPaths = yield* git
+        .snapshotFilePaths(input.directory, input.ref)
+        .pipe(Effect.orElseSucceed(() => null));
       const tree = yield* materializeSourceTree({
         directory: input.directory,
         files,
         tempDirectory: input.tempDirectory,
+        snapshotConfigPaths: providerPaths ?? undefined,
+        hasExternalJsxRuntimeConfig: input.hasExternalJsxRuntimeConfig,
+        readSnapshotConfig: (paths, checkedAncestorConfigNames, jsxCompilerPaths) =>
+          git.snapshotConfigContents({
+            directory: input.directory,
+            ref: input.ref,
+            paths,
+            checkedAncestorConfigNames,
+            jsxCompilerPaths,
+          }),
         readContent: (relativePath) =>
           git
             .showRefContent({

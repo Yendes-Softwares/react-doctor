@@ -163,6 +163,137 @@ describe("class-component-missing-component-will-unmount-teardown", () => {
     expect(result.diagnostics).toHaveLength(1);
   });
 
+  it.each([
+    "const timer = setInterval(() => this.tick(), 1000); clearInterval(timer);",
+    "const timer = setTimeout(() => this.setState({ ready: true })); clearTimeout(timer);",
+    "if (enabled) { const timer = setInterval(() => this.tick(), 1000); clearInterval(timer); }",
+    "const timer = (setInterval(function () {})); (clearInterval)((timer));",
+    "const timer = setInterval(() => this.tick(), 100); globalThis.clearInterval(timer);",
+    "const timer = globalThis.setInterval(() => this.tick(), 100); clearInterval(timer);",
+    "const timer = window.setInterval(() => this.tick(), 100); window['clearInterval'](timer);",
+    "const timer = self.setTimeout(() => this.setState({ ready: true })); self.clearTimeout(timer);",
+    "const timer = global.setInterval(() => this.tick(), 100); global.clearInterval(timer);",
+    "const timer = globalThis.setInterval(() => this.tick(), 100); globalThis.clearInterval(timer);",
+    "const timer = window['setInterval'](() => this.tick(), 100); window.clearInterval(timer);",
+  ])("accepts a mount timer synchronously cleared in the next statement (%s)", (mount) => {
+    const result = runRule(
+      classComponentMissingComponentWillUnmountTeardown,
+      `class Clock extends React.Component { componentDidMount() { ${mount} } }`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(0);
+  });
+
+  it.each([
+    ["", "const timer = setInterval(() => this.tick(), 1000); clearInterval(other);"],
+    ["", "const timer = window.setInterval(() => this.tick(), 100); global.clearInterval(timer);"],
+    ["", "const timer = global.setInterval(() => this.tick(), 100); self.clearInterval(timer);"],
+    ["", "const timer = setInterval(() => this.tick(), 100); window.clearInterval(timer);"],
+    [
+      "const owner = getGlobalObject(); Object.defineProperty(owner, 'globalThis', { value: { clearInterval() {} } });",
+      "const timer = setInterval(() => this.tick(), 100); globalThis.clearInterval(timer);",
+    ],
+    ["", "const timer = window.setInterval(() => this.tick(), 100); self.clearInterval(timer);"],
+    [
+      "",
+      "const timer = global.setInterval(() => this.tick(), 100); globalThis.clearInterval(timer);",
+    ],
+    [
+      "",
+      "const timer = window.setInterval(() => this.tick(), 100); globalThis.clearInterval(timer);",
+    ],
+    [
+      "const owner = document.querySelector('iframe').contentWindow.parent; Object.defineProperty(owner, 'clearInterval', { value: () => {} });",
+      "const timer = setInterval(() => this.tick(), 100); globalThis.clearInterval(timer);",
+    ],
+    ["", "const timer = setInterval(() => this.tick(), 100); window.clearTimeout(timer);"],
+    [
+      "",
+      "const timer = window.setInterval(() => this.tick(), 100); globalThis.clearInterval(other);",
+    ],
+    [
+      "",
+      "const timer = window.setInterval(() => this.tick(), 100); if (flag) window.clearInterval(timer);",
+    ],
+    [
+      "",
+      "const timer = window.setInterval(() => this.tick(), 100); window.clearInterval?.(timer);",
+    ],
+    [
+      "",
+      "const timer = window.setInterval(() => this.tick(), 100); document.defaultView.clearInterval(timer);",
+    ],
+    ["", "const timer = window.setInterval(() => this.tick(), 100); window[key](timer);"],
+    [
+      "const globalThis = { clearInterval() {} };",
+      "const timer = setInterval(() => this.tick(), 100); globalThis.clearInterval(timer);",
+    ],
+    [
+      "self.clearInterval = () => {};",
+      "const timer = setInterval(() => this.tick(), 100); globalThis.clearInterval(timer);",
+    ],
+    [
+      "const realm = window;",
+      "const timer = setInterval(() => this.tick(), 100); realm.clearInterval(timer);",
+    ],
+    [
+      "const realm = document.defaultView; realm.clearInterval = () => {};",
+      "const timer = setInterval(() => this.tick(), 100); window.clearInterval(timer);",
+    ],
+    ["", "const timer = setInterval(() => this.tick(), 1000); if (flag) clearInterval(timer);"],
+    ["", "const timer = setInterval(() => this.tick(), 1000); work(); clearInterval(timer);"],
+    ["", "const timer = setInterval(() => this.tick(), 1000); await work(); clearInterval(timer);"],
+    ["", "const timer = setInterval(() => this.tick(), 1000); clearInterval(timer, work());"],
+    ["", "const timer = setInterval(() => this.tick(), wait); clearInterval(timer);"],
+    [
+      "",
+      "const timer = setInterval(() => this.tick(), 1000), result = work(); clearInterval(timer);",
+    ],
+    [
+      "",
+      "const timer = setInterval(() => this.tick(), 1000); clearInterval(timer); useTimer(timer);",
+    ],
+    [
+      "const clearInterval = () => {};",
+      "const timer = setInterval(() => this.tick(), 1000); clearInterval(timer);",
+    ],
+    [
+      "globalThis.clearInterval = () => {};",
+      "const timer = setInterval(() => this.tick(), 1000); clearInterval(timer);",
+    ],
+    [
+      "({ clearInterval } = { clearInterval: () => {} });",
+      "const timer = setInterval(() => this.tick(), 1000); clearInterval(timer);",
+    ],
+    [
+      "const timers = globalThis; for (timers.clearInterval of [() => {}]) {}",
+      "const timer = setInterval(() => this.tick(), 1000); clearInterval(timer);",
+    ],
+    [
+      "const run = eval; run('globalThis.clearInterval = () => {}');",
+      "const timer = setInterval(() => this.tick(), 1000); clearInterval(timer);",
+    ],
+    [
+      "let runtime = globalThis; runtime.clearInterval = () => {};",
+      "const timer = setInterval(() => this.tick(), 1000); clearInterval(timer);",
+    ],
+    [
+      "globalThis.globalThis.clearInterval = () => {};",
+      "const timer = setInterval(() => this.tick(), 1000); clearInterval(timer);",
+    ],
+    [
+      "const run = Function('globalThis.clearInterval = () => {}'); run();",
+      "const timer = setInterval(() => this.tick(), 1000); clearInterval(timer);",
+    ],
+  ])("keeps the warning when immediate cancellation is uncertain (%s %s)", (prelude, mount) => {
+    const result = runRule(
+      classComponentMissingComponentWillUnmountTeardown,
+      `${prelude} class Clock extends React.Component { async componentDidMount() { ${mount} } }`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(1);
+  });
+
   it("flags setTimeout whose callback calls this.setState", () => {
     const result = runRule(
       classComponentMissingComponentWillUnmountTeardown,
@@ -1366,6 +1497,290 @@ describe("class-component-missing-component-will-unmount-teardown", () => {
     expect(assertedGlobalReceiver.diagnostics).toHaveLength(1);
     expect(shadowedGlobalReceiver.diagnostics).toHaveLength(0);
     expect(unrelatedReceiver.diagnostics).toHaveLength(0);
+  });
+
+  it.each([
+    ["setInterval", "clearTimeout(this.timer);"],
+    ["setTimeout", "clearInterval(this.timer);"],
+    ["window.setInterval", 'window["clearTimeout"](this.timer);'],
+    ["window.setTimeout", "window.clearInterval(this.timer);"],
+    ["self.setInterval", "self.clearTimeout(this.timer);"],
+    ["globalThis.setTimeout", "clearInterval(this.timer);"],
+    ["setInterval", "window.clearTimeout(this.timer);"],
+    ["setTimeout", "self.clearInterval(this.timer);"],
+    ["window.setTimeout", "globalThis.clearInterval(this.timer);"],
+    ["globalThis.setInterval", "window.clearTimeout(this.timer);"],
+    ["window.setInterval", 'self["clearTimeout"](this.timer);'],
+    ["self.setTimeout", "window.clearInterval(this.timer);"],
+    ["self.setInterval", "clearTimeout(this.timer);"],
+    ["globalThis.setInterval", "global.clearTimeout(this.timer);"],
+    ["globalThis.setTimeout", "global.clearInterval(this.timer);"],
+    [
+      "(window as Window).setInterval",
+      "(globalThis as typeof globalThis).clearTimeout(this.timer);",
+    ],
+    ["global.setInterval", "globalThis.clearTimeout(this.timer);"],
+    ["global.setTimeout", "globalThis.clearInterval(this.timer);"],
+    ["global.setInterval", "clearTimeout(this.timer);"],
+    ["setTimeout", "global.clearInterval(this.timer);"],
+    [
+      "globalThis.setInterval",
+      "if (this.props.fast) window.clearTimeout(this.timer); else self.clearTimeout(this.timer);",
+    ],
+    [
+      "setInterval",
+      "if (this.props.fast) clearInterval(this.timer); else clearTimeout(this.timer);",
+    ],
+  ])("accepts shared native timer cleanup for %s with %s", (schedule, cleanup) => {
+    const result = runRule(
+      classComponentMissingComponentWillUnmountTeardown,
+      `
+      class Clock extends React.Component {
+        componentDidMount() {
+          this.timer = ${schedule}(() => this.setState({ tick: true }), 100);
+        }
+        componentWillUnmount() { ${cleanup} }
+        render() { return null; }
+      }
+      `,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(0);
+  });
+
+  it.each([
+    ["", "clearTimeout(this.otherTimer);"],
+    ["", "this.scheduler.clearTimeout(this.timer);"],
+    ["", "window.clearTimeout(this.otherTimer);"],
+    ["", "if (this.props.fast) window.clearTimeout(this.timer);"],
+    ["", "this.timer = this.otherTimer; window.clearTimeout(this.timer);"],
+    ["", "const owner = this; owner.timer = 0; window.clearTimeout(this.timer);"],
+    ["self.clearTimeout = replacement;", "window.clearTimeout(this.timer);"],
+    ["const owner = self; configure(owner);", "window.clearTimeout(this.timer);"],
+    ["", "const clearTimeout = () => {}; clearTimeout(this.timer);"],
+    ["", "const window = this.scheduler; window.clearTimeout(this.timer);"],
+    ["", "if (this.props.fast) clearTimeout(this.timer);"],
+    ["", "clearImmediate(this.timer);"],
+    ["", "cancelAnimationFrame(this.timer);"],
+    ["", "this.timer = this.otherTimer; clearTimeout(this.timer);"],
+    ["", "clearTimeout?.(this.timer);"],
+    ["", "clearTimeout(this.timer, throwNow());"],
+    ["", "const owner = this; owner.timer = 0; clearTimeout(this.timer);"],
+    ["", "Object.assign(this, { timer: 0 }); clearTimeout(this.timer);"],
+    ["", "delete this.timer; clearTimeout(this.timer);"],
+    ["", "this.reset(); clearTimeout(this.timer);"],
+    [
+      "const box = { host: globalThis }; box.host.clearTimeout = () => {};",
+      "clearTimeout(this.timer);",
+    ],
+    [
+      "let target; target = globalThis; target.clearTimeout = () => {};",
+      "clearTimeout(this.timer);",
+    ],
+    ["globalThis.clearTimeout = () => {};", "globalThis.clearTimeout(this.timer);"],
+    ["globalThis.clearTimeout = () => {};", "clearTimeout(this.timer);"],
+    ["document.defaultView.clearTimeout = () => {};", "clearTimeout(this.timer);"],
+    [
+      'Object.defineProperty(frames, "clearTimeout", { value: () => {} });',
+      "clearTimeout(this.timer);",
+    ],
+    [
+      'Reflect.defineProperty(top, "clearTimeout", { value: () => {} });',
+      "clearTimeout(this.timer);",
+    ],
+    ["Object.assign(parent, { clearTimeout: () => {} });", "clearTimeout(this.timer);"],
+    [
+      'const realm = frames; Object.defineProperty(realm, "clearTimeout", { value: () => {} });',
+      "clearTimeout(this.timer);",
+    ],
+    [
+      'Object.defineProperty(window.frames, "clearTimeout", { value: () => {} });',
+      "clearTimeout(this.timer);",
+    ],
+    [
+      'Reflect.defineProperty(globalThis.top, "clearTimeout", { value: () => {} });',
+      "clearTimeout(this.timer);",
+    ],
+    ["Object.assign(self.parent, { clearTimeout: () => {} });", "clearTimeout(this.timer);"],
+    [
+      'const realm = "defaultView"; document[realm].clearTimeout = () => {};',
+      "clearTimeout(this.timer);",
+    ],
+    ["document[realmKey][methodKey] = () => {};", "clearTimeout(this.timer);"],
+    ['const method = "clearTimeout"; host[method] = () => {};', "clearTimeout(this.timer);"],
+    ["const { defaultView: host } = ownerDocument; useHost(host);", "clearTimeout(this.timer);"],
+    ["globalThis.window = otherWindow;", "window.clearTimeout(this.timer);"],
+    ["globalThis.setInterval = customScheduler;", "clearTimeout(this.timer);"],
+  ])("still reports an invalid cross-method cleanup: %s %s", (setup, cleanup) => {
+    const result = runRule(
+      classComponentMissingComponentWillUnmountTeardown,
+      `
+      ${setup}
+      class Clock extends React.Component {
+        componentDidMount() {
+          this.timer = setInterval(() => this.setState({ tick: true }), 100);
+        }
+        componentWillUnmount() { ${cleanup} }
+        render() { return null; }
+      }
+      `,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(1);
+  });
+
+  it.each(["frames", "top", "parent"])("ignores a shadowed local timer realm name: %s", (name) => {
+    const result = runRule(
+      classComponentMissingComponentWillUnmountTeardown,
+      `const ${name} = {};
+      Object.defineProperty(${name}, "clearTimeout", { value: () => {} });
+      class Clock extends React.Component {
+        componentDidMount() { this.timer = setInterval(() => {}, 100); }
+        componentWillUnmount() { clearTimeout(this.timer); }
+        render() { return null; }
+      }`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(0);
+  });
+
+  it("ignores non-reference realm names in properties, methods, and JSX", () => {
+    const result = runRule(
+      classComponentMissingComponentWillUnmountTeardown,
+      `const record = { parent: 1, frames() { return 1; } };
+      void record.parent;
+      const marker = <span parent="label" />;
+      class Clock extends React.Component {
+        componentDidMount() { this.timer = setInterval(() => {}, 100); }
+        componentWillUnmount() { clearTimeout(this.timer); }
+        render() { return marker; }
+      }`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(0);
+  });
+
+  it("preserves same-method cleanup despite an unrelated opaque clearer", () => {
+    const result = runRule(
+      classComponentMissingComponentWillUnmountTeardown,
+      `Object.defineProperty(frames, "clearTimeout", { value: () => {} });
+      class Clock extends React.Component {
+        componentDidMount() { this.timer = setInterval(() => {}, 100); }
+        componentWillUnmount() { clearInterval(this.timer); }
+        render() { return null; }
+      }`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(0);
+  });
+
+  it("does not accept a cross-method cleanup from an unrelated realm", () => {
+    const result = runRule(
+      classComponentMissingComponentWillUnmountTeardown,
+      `class Clock extends React.Component {
+        componentDidMount() { this.timer = setInterval(() => {}, 100); }
+        componentWillUnmount() { otherRealm.clearTimeout(this.timer); }
+        render() { return null; }
+      }`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      "a loop",
+      "for (let count = 0; count < 2; count += 1) this.timer = setInterval(() => {}, 100);",
+      "",
+    ],
+    [
+      "a repeated instance helper",
+      "this.start(); this.start();",
+      "start() { this.timer = setInterval(() => {}, 100); }",
+    ],
+    [
+      "a repeated local helper",
+      "const start = () => { this.timer = setInterval(() => {}, 100); }; start(); start();",
+      "",
+    ],
+    [
+      "a visible direct lifecycle invocation",
+      "this.timer = setInterval(() => {}, 100);",
+      "componentDidUpdate() { this.componentDidMount(); }",
+    ],
+  ])("does not accept a cross-method clear after %s", (_shape, mount, member) => {
+    const result = runRule(
+      classComponentMissingComponentWillUnmountTeardown,
+      `
+      class Clock extends React.Component {
+        componentDidMount() { ${mount} }
+        ${member}
+        componentWillUnmount() { clearTimeout(this.timer); }
+        render() { return null; }
+      }
+      `,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(1);
+  });
+
+  it("accepts a single direct constructor timer with cross-method cleanup", () => {
+    const result = runRule(
+      classComponentMissingComponentWillUnmountTeardown,
+      `
+      class Clock extends React.Component {
+        constructor(props) {
+          super(props);
+          this.timer = setInterval(() => {}, 100);
+        }
+        componentWillUnmount() { clearTimeout(this.timer); }
+        render() { return null; }
+      }
+      `,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(0);
+  });
+
+  it("accepts native window acquisition cleared through globalThis", () => {
+    const result = runRule(
+      classComponentMissingComponentWillUnmountTeardown,
+      `
+      class Clock extends React.Component {
+        componentDidMount() {
+          this.timer = window.setInterval(() => this.setState({ tick: true }), 100);
+        }
+        componentWillUnmount() { globalThis.clearTimeout(this.timer); }
+        render() { return null; }
+      }
+      `,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(0);
+  });
+
+  it.each([
+    ["window.setInterval", "global.clearTimeout(this.timer);"],
+    ["self.setTimeout", "global.clearInterval(this.timer);"],
+    ["global.setInterval", "window.clearTimeout(this.timer);"],
+    ["global.setTimeout", "self.clearInterval(this.timer);"],
+    [
+      "globalThis.setInterval",
+      "if (this.props.fast) window.clearTimeout(this.timer); else global.clearTimeout(this.timer);",
+    ],
+  ])("keeps the timer warning without one provider on every path: %s %s", (schedule, cleanup) => {
+    const result = runRule(
+      classComponentMissingComponentWillUnmountTeardown,
+      `class Clock extends React.Component {
+        componentDidMount() {
+          this.timer = ${schedule}(() => this.setState({ tick: true }), 100);
+        }
+        componentWillUnmount() { ${cleanup} }
+        render() { return null; }
+      }`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(1);
   });
 
   it("tracks transparent wrappers around timer callees", () => {
@@ -2732,3 +3147,316 @@ describe("private interval teardown", () => {
     }
   });
 });
+
+describe.each(["curated", "upstream"] as const)(
+  "private native listener lifetime in %s mode",
+  (mode) => {
+    const renderListener = (
+      fields: string,
+      mount: string,
+      unmount: string,
+      surroundingSource = "",
+      otherClassMembers = "",
+    ) => `import { Component } from "react";
+  ${surroundingSource}
+  class Panel extends Component {
+    ${fields}
+    componentDidMount() { ${mount} }
+    componentWillUnmount() { ${unmount} }
+    ${otherClassMembers}
+    render() { return <section />; }
+  }
+  export const View = () => <Panel />;
+  `;
+
+    const runListener = (source: string) => {
+      const report = runRule(classComponentMissingComponentWillUnmountTeardown, source, {
+        includeLocations: true,
+        settings: { "react-doctor": { portedRuleMode: mode } },
+      });
+      expect(report.parseErrors).toHaveLength(0);
+      return report.diagnostics;
+    };
+
+    const addOnDocument = "document.addEventListener('click', this.#handle);";
+    const removeOnDocument = "document.removeEventListener('click', this.#handle);";
+    const guardedAdd = "if (this.#target) { this.#target.addEventListener('click', this.handle); }";
+    const guardedRemove =
+      "if (this.#target) { this.#target.removeEventListener('click', this.handle); }";
+    const capturedTarget = "#target = document.body; handle = () => {};";
+
+    it.each([
+      [
+        "a private arrow handler",
+        renderListener("#handle = () => {};", addOnDocument, removeOnDocument),
+      ],
+      [
+        "a private method handler",
+        renderListener(
+          "#handle() {}",
+          "window.addEventListener('resize', this.#handle, true);",
+          "window.removeEventListener('resize', this.#handle, {capture: true});",
+        ),
+      ],
+      [
+        "a private arrow handler that updates component state",
+        renderListener(
+          "#handle = () => this.setState({ clicked: true });",
+          addOnDocument,
+          removeOnDocument,
+        ),
+      ],
+      [
+        "a captured receiver with the same guard",
+        renderListener(capturedTarget, guardedAdd, guardedRemove),
+      ],
+      [
+        "a captured receiver and private handler",
+        renderListener(
+          "#target = document.body; #handle = () => {};",
+          "this.#target.addEventListener('click', this.#handle);",
+          "this.#target.removeEventListener('click', this.#handle);",
+        ),
+      ],
+    ])("accepts %s", (_label, source) => {
+      expect(runListener(source)).toHaveLength(0);
+    });
+
+    it.each([
+      [
+        "another event",
+        renderListener(
+          "#handle = () => {};",
+          addOnDocument,
+          removeOnDocument.replace("'click'", "'keydown'"),
+        ),
+      ],
+      [
+        "another capture option",
+        renderListener(
+          "#handle = () => {};",
+          addOnDocument,
+          "document.removeEventListener('click', this.#handle, true);",
+        ),
+      ],
+      [
+        "another receiver",
+        renderListener(
+          "#handle = () => {};",
+          addOnDocument,
+          removeOnDocument.replace("document", "window"),
+        ),
+      ],
+      [
+        "a public property with the private name's spelling",
+        renderListener(
+          "#handle = () => {}; ['#handle'] = () => {};",
+          addOnDocument,
+          removeOnDocument.replace("this.#handle", "this['#handle']"),
+        ),
+      ],
+      [
+        "a handler assignment in cleanup",
+        renderListener(
+          "#handle = () => {};",
+          addOnDocument,
+          "this.#handle = () => {}; " + removeOnDocument,
+        ),
+      ],
+      [
+        "an aliased private-field write",
+        renderListener(
+          capturedTarget,
+          guardedAdd,
+          guardedRemove,
+          "",
+          "move() { const owner = this; [owner.#target] = [document.createElement('div')]; }",
+        ),
+      ],
+      [
+        "a replaced receiver",
+        renderListener(
+          capturedTarget,
+          guardedAdd,
+          "this.#target = document.createElement('div'); " + guardedRemove,
+        ),
+      ],
+      [
+        "a private accessor",
+        renderListener("get #handle() { return () => {}; }", addOnDocument, removeOnDocument),
+      ],
+      [
+        "a stronger cleanup condition",
+        renderListener(
+          capturedTarget,
+          guardedAdd,
+          guardedRemove.replace("this.#target)", "this.#target && enabled)"),
+        ),
+      ],
+      [
+        "the opposite cleanup condition",
+        renderListener(
+          capturedTarget,
+          guardedAdd,
+          guardedRemove.replace("this.#target)", "!this.#target)"),
+        ),
+      ],
+      [
+        "an early unmount return",
+        renderListener(
+          "#handle = () => {};",
+          addOnDocument,
+          "if (skip) return; " + removeOnDocument,
+        ),
+      ],
+      [
+        "a replaced prototype method",
+        renderListener(
+          "#handle = () => {};",
+          addOnDocument,
+          removeOnDocument,
+          "const prototype = EventTarget.prototype; prototype.removeEventListener = () => {};",
+        ),
+      ],
+      [
+        "a replaced body method",
+        renderListener(
+          capturedTarget,
+          guardedAdd,
+          guardedRemove,
+          "const body = document.body; body.removeEventListener = () => {};",
+        ),
+      ],
+      [
+        "a class value used outside React rendering",
+        renderListener("#handle = () => {};", addOnDocument, removeOnDocument) +
+          "\nexport { Panel };",
+      ],
+      [
+        "a destructured public handler overwrite",
+        renderListener(
+          capturedTarget,
+          guardedAdd,
+          guardedRemove,
+          "",
+          "replace() { [this.handle] = [() => {}]; }",
+        ),
+      ],
+      [
+        "an event object with mutable conversion",
+        renderListener(
+          "#handle = () => {};",
+          addOnDocument.replace("'click'", "eventName"),
+          removeOnDocument.replace("'click'", "eventName"),
+          "let phase = 0; const eventName = { toString() { return phase++ ? 'keydown' : 'click'; } };",
+        ),
+      ],
+      [
+        "two capture values",
+        renderListener(
+          "#handle = () => {};",
+          "document.addEventListener('click', this.#handle, {capture:false,capture:true});",
+          removeOnDocument,
+        ),
+      ],
+      [
+        "capture inherited from a replacement prototype",
+        renderListener(
+          "#handle = () => {};",
+          "document.addEventListener('click', this.#handle, {__proto__:{capture:true}});",
+          removeOnDocument,
+        ),
+      ],
+      [
+        "cleanup reassigned through the instance prototype",
+        renderListener(
+          "#handle = () => {};",
+          addOnDocument,
+          removeOnDocument,
+          "",
+          "change() { this.__proto__.componentWillUnmount = () => {}; }",
+        ),
+      ],
+      [
+        "a private handler that modifies the event target",
+        renderListener(
+          "#handle = (event) => { event.currentTarget.removeEventListener = () => {}; };",
+          addOnDocument,
+          removeOnDocument,
+        ),
+      ],
+      [
+        "a DOM ref that modifies the listener method",
+        renderListener("#handle = () => {};", addOnDocument, removeOnDocument).replace(
+          "<section />",
+          "<section ref={node => { if (node) node.ownerDocument.removeEventListener = () => {}; }} />",
+        ),
+      ],
+      [
+        "a custom JSX factory",
+        "/** @jsx renderElement */\n" +
+          renderListener("#handle = () => {};", addOnDocument, removeOnDocument),
+      ],
+      [
+        "a DOM ref with reflective listener method reassignment",
+        renderListener("#handle = () => {};", addOnDocument, removeOnDocument).replace(
+          "<section />",
+          "<section ref={node => { if (node) Reflect.set(node.ownerDocument, `removeEventListener`, () => {}); }} />",
+        ),
+      ],
+      [
+        "a DOM ref with computed listener method reassignment",
+        renderListener("#handle = () => {};", addOnDocument, removeOnDocument).replace(
+          "<section />",
+          "<section ref={node => { if (node) node.ownerDocument['remove' + 'EventListener'] = () => {}; }} />",
+        ),
+      ],
+      [
+        "an uppercase multiline JSX pragma",
+        "/** @JSX\n renderElement */\n" +
+          renderListener("#handle = () => {};", addOnDocument, removeOnDocument),
+      ],
+      [
+        "a DOM ref with an aliased mutation",
+        renderListener(
+          "#handle = () => {};",
+          addOnDocument,
+          removeOnDocument,
+          "const setProperty = Reflect.set;",
+        ).replace(
+          "<section />",
+          "<section ref={node => { if (node) setProperty(node.ownerDocument, `removeEventListener`, () => {}); }} />",
+        ),
+      ],
+      [
+        "a listener host exposed through an event callback",
+        renderListener(
+          "#handle = () => {};",
+          addOnDocument,
+          removeOnDocument,
+          "const setProperty = Reflect.set;",
+        ).replace(
+          "<section />",
+          "<section onClick={event => setProperty(event.currentTarget.ownerDocument, `removeEventListener`, () => {})} />",
+        ),
+      ],
+      [
+        "an additional registration",
+        renderListener(
+          "#handle = () => {};",
+          addOnDocument + " document.addEventListener('keydown', this.#handle);",
+          removeOnDocument,
+        ),
+      ],
+      [
+        "an acquisition after suspension",
+        renderListener("#handle = () => {};", addOnDocument, removeOnDocument).replace(
+          "componentDidMount() {",
+          "async componentDidMount() { await start();",
+        ),
+      ],
+    ])("reports %s", (_label, source) => {
+      expect(runListener(source)).toHaveLength(1);
+    });
+  },
+);

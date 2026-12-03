@@ -10,6 +10,7 @@ import { getSingleReturnExpression } from "../../utils/get-single-return-express
 import { getStaticPropertyKeyName } from "../../utils/get-static-property-key-name.js";
 import { hasEmailTemplateImport } from "../../utils/has-email-template-import.js";
 import { isAfterClientOnlyEarlyReturn } from "../../utils/is-after-client-only-early-return.js";
+import { isAfterMountGatedMemoEarlyReturn } from "../../utils/is-after-mount-gated-memo-early-return.js";
 import { isAfterFalsyServerSnapshotEarlyReturn } from "../../utils/is-after-falsy-server-snapshot-early-return.js";
 import { isEffectCallbackReference } from "../../utils/is-effect-callback-reference.js";
 import { isFunctionLike } from "../../utils/is-function-like.js";
@@ -20,7 +21,7 @@ import { isNodeOfType } from "../../utils/is-node-of-type.js";
 import { isSwitchCaseGuardedByBrowserAvailability } from "../../utils/is-switch-case-guarded-by-browser-availability.js";
 import { classifyReactNativeFileTarget } from "../../utils/is-react-native-file.js";
 import { isTestlikeFilename } from "../../utils/is-testlike-filename.js";
-import { readBrowserGlobalAvailability } from "../../utils/read-browser-global-availability.js";
+import { readRenderBrowserGlobalAvailability } from "../../utils/read-browser-global-availability.js";
 import { statementAlwaysExits } from "../../utils/statement-always-exits.js";
 import { stripParenExpression } from "../../utils/strip-paren-expression.js";
 import type { EsTreeNode } from "../../utils/es-tree-node.js";
@@ -53,7 +54,7 @@ const isInsideAvailabilityGuard = (
       isNodeOfType(parentNode, "LogicalExpression") &&
       (parentNode.operator === "&&" || parentNode.operator === "||") &&
       parentNode.right === currentNode &&
-      readBrowserGlobalAvailability(
+      readRenderBrowserGlobalAvailability(
         parentNode.left,
         browserGlobalName,
         context,
@@ -65,11 +66,15 @@ const isInsideAvailabilityGuard = (
     if (isNodeOfType(parentNode, "ConditionalExpression")) {
       if (
         (parentNode.consequent === currentNode &&
-          readBrowserGlobalAvailability(parentNode.test, browserGlobalName, context, true) ===
+          readRenderBrowserGlobalAvailability(parentNode.test, browserGlobalName, context, true) ===
             true) ||
         (parentNode.alternate === currentNode &&
-          readBrowserGlobalAvailability(parentNode.test, browserGlobalName, context, false) ===
-            true)
+          readRenderBrowserGlobalAvailability(
+            parentNode.test,
+            browserGlobalName,
+            context,
+            false,
+          ) === true)
       ) {
         return true;
       }
@@ -77,11 +82,15 @@ const isInsideAvailabilityGuard = (
     if (isNodeOfType(parentNode, "IfStatement")) {
       if (
         (parentNode.consequent === currentNode &&
-          readBrowserGlobalAvailability(parentNode.test, browserGlobalName, context, true) ===
+          readRenderBrowserGlobalAvailability(parentNode.test, browserGlobalName, context, true) ===
             true) ||
         (parentNode.alternate === currentNode &&
-          readBrowserGlobalAvailability(parentNode.test, browserGlobalName, context, false) ===
-            true)
+          readRenderBrowserGlobalAvailability(
+            parentNode.test,
+            browserGlobalName,
+            context,
+            false,
+          ) === true)
       ) {
         return true;
       }
@@ -124,14 +133,14 @@ const isAfterAvailabilityEarlyExit = (
         if (statement === currentNode) break;
         if (!isNodeOfType(statement, "IfStatement")) continue;
         if (
-          readBrowserGlobalAvailability(statement.test, browserGlobalName, context, false) ===
+          readRenderBrowserGlobalAvailability(statement.test, browserGlobalName, context, false) ===
             true &&
           statementAlwaysExits(statement.consequent)
         ) {
           return true;
         }
         if (
-          readBrowserGlobalAvailability(statement.test, browserGlobalName, context, true) ===
+          readRenderBrowserGlobalAvailability(statement.test, browserGlobalName, context, true) ===
             true &&
           statement.alternate &&
           statementAlwaysExits(statement.alternate)
@@ -266,14 +275,14 @@ const moduleTerminatesDuringServerEvaluation = (
   program.body.some((statement) => {
     if (!isNodeOfType(statement, "IfStatement")) return false;
     if (
-      readBrowserGlobalAvailability(statement.test, "window", context, true) === false &&
+      readRenderBrowserGlobalAvailability(statement.test, "window", context, true) === false &&
       statementAlwaysExits(statement.consequent)
     ) {
       return true;
     }
     return Boolean(
       statement.alternate &&
-      readBrowserGlobalAvailability(statement.test, "window", context, false) === false &&
+      readRenderBrowserGlobalAvailability(statement.test, "window", context, false) === false &&
       statementAlwaysExits(statement.alternate),
     );
   });
@@ -319,6 +328,7 @@ export const noUnguardedBrowserGlobalInRenderOrHookInit = defineRule({
       if (isGatedByFalsyInitialState(node, context.scopes)) return;
       if (isGatedByFalsyServerSnapshot(node, context.scopes, context.filename)) return;
       if (isAfterClientOnlyEarlyReturn(node, componentOrHookNode, context.scopes)) return;
+      if (isAfterMountGatedMemoEarlyReturn(node, componentOrHookNode, context)) return;
       if (
         isAfterFalsyServerSnapshotEarlyReturn(
           node,

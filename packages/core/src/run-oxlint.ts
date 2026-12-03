@@ -1,9 +1,13 @@
 import * as fs from "node:fs";
 import os from "node:os";
 import * as path from "node:path";
+import { createDelegatedClassIntervalEvidence } from "./runners/oxlint/create-delegated-class-interval-evidence.js";
 import {
+  APPEND_ONLY_EXTERNAL_STORE_STOCK_FILES_SETTINGS,
   CROSS_FILE_DEPENDENCY_COLLECTORS,
   CROSS_FILE_RULE_IDS,
+  captureJsxRuntimeConfigSnapshot,
+  captureReactStateProviderSnapshot,
   collectCrossFileDependencyProbes,
   resetManifestCaches,
 } from "oxlint-plugin-react-doctor/core";
@@ -19,6 +23,10 @@ import {
 import { buildRuleSeverityControls } from "./build-rule-severity-controls.js";
 import { canOxlintExtendConfig } from "./can-oxlint-extend-config.js";
 import { collectLintIgnorePolicy } from "./collect-lint-ignore-policy.js";
+import { collectGitLinguistIgnoredPathsCooperative } from "./utils/collect-git-linguist-ignored-paths.js";
+import { isPathInsideDirectory } from "./utils/is-path-inside-directory.js";
+import { toCanonicalPath } from "./utils/to-canonical-path.js";
+import { toRelativePath } from "./utils/to-relative-path.js";
 import { detectUserLintConfigPaths } from "./detect-user-lint-config.js";
 import { snapshotAdoptedLintConfigs } from "./utils/snapshot-adopted-lint-configs.js";
 import { readAdoptedLintConfigSettings } from "./read-adopted-lint-config-settings.js";
@@ -35,7 +43,10 @@ import { createFileLintCache } from "./runners/oxlint/file-lint-cache.js";
 import { createSidecarProbeAnswerResolver } from "./runners/oxlint/resolve-sidecar-probe-answer.js";
 import type { SidecarProbeAnswerResolver } from "./runners/oxlint/resolve-sidecar-probe-answer.js";
 import { createSidecarLintCache } from "./runners/oxlint/sidecar-lint-cache.js";
-import type { SidecarLintCache } from "./runners/oxlint/sidecar-lint-cache.js";
+import type {
+  SidecarDependencyProbe,
+  SidecarLintCache,
+} from "./runners/oxlint/sidecar-lint-cache.js";
 import { resolveUserPlugins } from "./runners/oxlint/plugin-resolution.js";
 import { resolveOxlintToolchainVersions } from "./runners/oxlint/resolve-toolchain-versions.js";
 import {
@@ -49,7 +60,6 @@ import { dedupeDiagnostics } from "./utils/dedupe-diagnostics.js";
 import { collectProjectIndexModuleSources } from "./utils/collect-project-index-module-sources.js";
 import { hashFileContents } from "./utils/hash-file-contents.js";
 import { listSourceFilesWithSize } from "./utils/list-source-files.js";
-import { mapWithConcurrency } from "./utils/map-with-concurrency.js";
 import { planLintBatches } from "./utils/plan-lint-batches.js";
 import { resolvePooledBatchCount } from "./utils/resolve-pooled-batch-count.js";
 import { createDeferred } from "./utils/create-deferred.js";
@@ -153,7 +163,7 @@ const collectSidecarProbesForFiles = async (input: {
   pooled: PooledProbeCollection | null;
 }): Promise<Map<string, ReadonlyArray<number> | null>> => {
   const internRelativeProbe = (
-    kind: "content" | "exists",
+    kind: SidecarDependencyProbe["kind"],
     relativePath: string,
     knownAnswer: string | null,
   ): number =>
@@ -162,7 +172,7 @@ const collectSidecarProbesForFiles = async (input: {
       relativePath,
       knownAnswer ?? input.probeAnswers.answerFor(kind, relativePath),
     );
-  const internProbe = (kind: "content" | "exists", absolutePath: string): number =>
+  const internProbe = (kind: SidecarDependencyProbe["kind"], absolutePath: string): number =>
     internRelativeProbe(kind, input.probeAnswers.toRelativePath(absolutePath), null);
   const buildProbeIds = (file: string): number[] | null => {
     const trace = collectFileProbeTrace(
@@ -181,6 +191,12 @@ const collectSidecarProbesForFiles = async (input: {
     // the resolvers can (`"dir"` vs `"none"`).
     for (const existencePath of trace.existencePaths) {
       probeIds.push(internProbe("exists", existencePath));
+    }
+    for (const directoryPath of trace.directoryPaths) {
+      probeIds.push(internProbe("directory", directoryPath));
+    }
+    for (const realpathPath of trace.realpathPaths) {
+      probeIds.push(internProbe("realpath", realpathPath));
     }
     return probeIds;
   };
@@ -431,7 +447,7 @@ export const runOxlint = async (options: RunOxlintOptions): Promise<Diagnostic[]
   const restoreDisableDirectives = await neutralizeDisableDirectives(
     rootDirectory,
     includePaths ?? options.precomputedSourceFiles?.map((sourceFile) => sourceFile.path),
-    { recoverOnly: respectInlineDisables, includesFile: lintIgnorePolicy?.includesFile },
+    { recoverOnly: respectInlineDisables, includesFile: lintIgnorePolicy.includesFile },
   );
 
   // Created last so any throw in the setup above (plugin resolution,
@@ -480,8 +496,8 @@ export const runOxlint = async (options: RunOxlintOptions): Promise<Diagnostic[]
     // HACK: explicit oxlint file arguments can bypass directory ignores.
     // Match the original source paths before batching, and give oxlint an
     // empty ignore file so it does not apply .eslintignore a second time.
-    const combinedPatterns = lintIgnorePolicy?.patterns ?? [];
-    if (lintIgnorePolicy) {
+    const combinedPatterns = lintIgnorePolicy.patterns;
+    if (combinedPatterns.length > 0) {
       const combinedIgnorePath = path.join(configDirectory, "combined.ignore");
       fs.writeFileSync(combinedIgnorePath, "");
       sharedArgs.push("--ignore-path", combinedIgnorePath);
@@ -524,24 +540,125 @@ export const runOxlint = async (options: RunOxlintOptions): Promise<Diagnostic[]
       (includePaths === undefined ? listSourceFilesWithSize(rootDirectory) : null);
     const discoveredFiles =
       sizedScanFiles === null ? (includePaths ?? []) : sizedScanFiles.map((entry) => entry.path);
-    const candidateFiles = lintIgnorePolicy
-      ? discoveredFiles.filter(lintIgnorePolicy.includesFile)
-      : discoveredFiles;
+    const filesInIgnorePolicy =
+      lintIgnorePolicy.patterns.length > 0
+        ? discoveredFiles.filter(lintIgnorePolicy.includesFile)
+        : discoveredFiles;
     const projectIndexModuleSources =
       includePaths === undefined && options.deadlineEpochMs === undefined
         ? await collectProjectIndexModuleSources(rootDirectory, discoveredFiles)
         : undefined;
     unpluginAutoImportGlobalScopes = collectUnpluginAutoImportGlobalScopes({
       rootDirectory,
-      candidateFiles,
+      candidateFiles: discoveredFiles,
     });
+    const linguistIgnoredPaths = await collectGitLinguistIgnoredPathsCooperative(
+      rootDirectory,
+      filesInIgnorePolicy.map((filePath) => toRelativePath(filePath, rootDirectory)),
+      options.signal,
+      lintIgnorePolicy.ancestorLinguistFiles,
+    );
+    const candidateFiles = filesInIgnorePolicy.filter(
+      (filePath) => !linguistIgnoredPaths.has(toRelativePath(filePath, rootDirectory)),
+    );
     const preparedLintSources = prepareLintSources(rootDirectory, configDirectory, candidateFiles);
     const lintFiles = preparedLintSources.lintFiles;
+    const reactStateProviderSnapshot = captureReactStateProviderSnapshot(
+      rootDirectory,
+      candidateFiles,
+      options.reactStateProviderScope,
+    );
+    const stockReactStateProviders = new Set(
+      reactStateProviderSnapshot.filter(({ stock }) => stock).map(({ filename }) => filename),
+    );
+    const stockJsxRuntimeFiles = (dialect: "automatic" | "classic") =>
+      new Set(
+        reactStateProviderSnapshot
+          .filter(({ jsxDialect }) => jsxDialect === dialect)
+          .map(({ filename }) => filename),
+      );
+    const canonicalRootDirectory = toCanonicalPath(rootDirectory);
+    const stockProviderLintFiles = (originalFiles: ReadonlySet<string>) => {
+      const selected = lintFiles
+        .map((filename) => path.resolve(rootDirectory, filename))
+        .filter((filename) => {
+          const original = preparedLintSources.sourcePathByLintPath.get(filename) ?? filename;
+          return originalFiles.has(path.resolve(rootDirectory, original));
+        });
+      if (canonicalRootDirectory === rootDirectory) return selected.sort();
+      const filenames = new Set(selected);
+      for (const filename of selected) {
+        if (isPathInsideDirectory(filename, rootDirectory)) {
+          filenames.add(
+            path.resolve(canonicalRootDirectory, path.relative(rootDirectory, filename)),
+          );
+        }
+      }
+      return [...filenames].sort();
+    };
+    const stockReactStateProviderFiles = stockProviderLintFiles(stockReactStateProviders);
+    const appendOnlyExternalStoreStockFiles = Object.fromEntries(
+      Object.entries(APPEND_ONLY_EXTERNAL_STORE_STOCK_FILES_SETTINGS).map(([source, setting]) => [
+        setting,
+        stockProviderLintFiles(
+          new Set(
+            reactStateProviderSnapshot.flatMap((decision) =>
+              decision.externalStoreProviders?.some(
+                (provider) => provider.stock && provider.source === source,
+              )
+                ? [decision.filename]
+                : [],
+            ),
+          ),
+        ),
+      ]),
+    );
+    const stockFluentClassProviderFiles = stockProviderLintFiles(
+      new Set(
+        reactStateProviderSnapshot
+          .filter(({ fluentClassStock }) => fluentClassStock)
+          .map(({ filename }) => filename),
+      ),
+    );
+    const stockReactStateJsxRuntimeFiles = stockProviderLintFiles(
+      stockJsxRuntimeFiles("automatic"),
+    );
+    const stockReactStateJsxRuntimeClassicFiles = stockProviderLintFiles(
+      stockJsxRuntimeFiles("classic"),
+    );
+    const stencilSnapshotFiles = options.reactStateProviderScope?.stencilClassicJsxFiles;
+    const stencilClassicJsxFiles =
+      stencilSnapshotFiles && stockProviderLintFiles(stencilSnapshotFiles);
+    options.onReactStateProviderSnapshot?.(reactStateProviderSnapshot);
     const hasPreparedFiles = preparedLintSources.sourcePathByLintPath.size > 0;
     const lintProject =
       !project.hasThree && preparedLintSources.hasThreeModuleImport
         ? { ...project, hasThree: true }
         : project;
+    // Use one compiler decision for native workers and both cache layers. A
+    // later ignored-config edit cannot relabel an earlier lint result.
+    const jsxRuntimeConfigSnapshot = captureJsxRuntimeConfigSnapshot(
+      rootDirectory,
+      candidateFiles,
+      options.jsxRuntimeConfigRoot,
+    );
+    const jsxRuntimeStockDirectories = jsxRuntimeConfigSnapshot
+      .filter(({ stock }) => stock)
+      .map(({ directory }) => directory);
+    options.onJsxRuntimeConfigSnapshot?.(jsxRuntimeConfigSnapshot);
+    const preparedOriginalPaths = new Set(
+      [...preparedLintSources.sourcePathByLintPath.values()].map((filename) =>
+        path.resolve(rootDirectory, filename),
+      ),
+    );
+    const nativeLintEvidence = createDelegatedClassIntervalEvidence({
+      rootDirectory,
+      configDirectory,
+      files: candidateFiles.filter(
+        (filename) => !preparedOriginalPaths.has(path.resolve(rootDirectory, filename)),
+      ),
+      selectedRoot: options.jsxRuntimeConfigRoot,
+    });
     const buildConfig = (overrides: {
       extendsPaths: string[];
       disableReactHooksJsPlugin?: boolean;
@@ -558,10 +675,20 @@ export const runOxlint = async (options: RunOxlintOptions): Promise<Diagnostic[]
         includedTags,
         includeTagDefaults,
         runtimeGlobals,
+        automaticJsxRuntimeFiles: userConfig?.automaticJsxRuntimeFiles,
+        fixedIndexKeyLists: userConfig?.fixedIndexKeyLists,
         unpluginAutoImportGlobalScopes,
         serverAuthFunctionNames,
         onlyExportComponents: userConfig?.onlyExportComponents,
         projectIndexModuleSources,
+        jsxRuntimeStockDirectories,
+        stockReactStateProviderFiles,
+        appendOnlyExternalStoreStockFiles,
+        stockFluentClassProviderFiles,
+        stockReactStateJsxRuntimeFiles,
+        stockReactStateJsxRuntimeClassicFiles,
+        stencilClassicJsxFiles,
+        browserHtmlLintFiles: preparedLintSources.browserHtmlLintFiles,
         severityControls,
         adoptedSettings,
         userPlugins,
@@ -698,6 +825,7 @@ export const runOxlint = async (options: RunOxlintOptions): Promise<Diagnostic[]
     // oxlint saw, and `respectInlineDisables` is folded into the ruleset hash
     // so audit and default runs never share a cache entry.
     const useFileLintCache =
+      nativeLintEvidence === undefined &&
       perFileLintCacheEnabled &&
       !project.hasReactCompiler &&
       project.hasReactCompilerLintPlugin !== true &&
@@ -798,6 +926,7 @@ export const runOxlint = async (options: RunOxlintOptions): Promise<Diagnostic[]
         : null;
       const probeAnswers = createSidecarProbeAnswerResolver({
         rootDirectory,
+        projectRootDirectory: project.rootDirectory,
         contentHashByRelativePath,
       });
       const allMissLintBatchesStarted = createDeferred<void>();
@@ -1050,6 +1179,7 @@ export const runOxlint = async (options: RunOxlintOptions): Promise<Diagnostic[]
     const runBatches = () =>
       spawnLintBatches({
         baseArgs,
+        nativeLintEvidence,
         fileBatches,
         workingDirectory,
         rootDirectory,

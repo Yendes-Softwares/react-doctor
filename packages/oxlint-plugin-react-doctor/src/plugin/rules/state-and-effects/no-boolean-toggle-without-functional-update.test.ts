@@ -292,6 +292,382 @@ describe("no-boolean-toggle-without-functional-update", () => {
     expect(result.diagnostics).toHaveLength(0);
   });
 
+  it.each([
+    ["setInterval", "clearTimeout(timer)"],
+    ["setTimeout", "clearInterval(timer)"],
+    ["window.setInterval", 'window["clearTimeout"](timer)'],
+    ["globalThis.setTimeout", "{ clearInterval(timer); }"],
+    ["window.setInterval", "globalThis.clearTimeout(timer)"],
+    ["window.setTimeout", "globalThis.clearInterval(timer)"],
+    ["globalThis.setInterval", "window.clearTimeout(timer)"],
+    ["globalThis.setTimeout", "window.clearInterval(timer)"],
+    ["window.setInterval", "self.clearTimeout(timer)"],
+    ["window.setTimeout", "self.clearInterval(timer)"],
+    ["self.setInterval", "window.clearTimeout(timer)"],
+    ["self.setTimeout", "window.clearInterval(timer)"],
+    ["globalThis.setInterval", "self.clearTimeout(timer)"],
+    ["globalThis.setTimeout", "self.clearInterval(timer)"],
+    ["self.setInterval", "globalThis.clearTimeout(timer)"],
+    ["self.setTimeout", "globalThis.clearInterval(timer)"],
+    ["setInterval", "window.clearTimeout(timer)"],
+    ["setTimeout", "window.clearInterval(timer)"],
+    ["window.setInterval", "clearTimeout(timer)"],
+    ["window.setTimeout", "clearInterval(timer)"],
+    ["setInterval", "self.clearTimeout(timer)"],
+    ["setTimeout", "self.clearInterval(timer)"],
+    ["self.setInterval", "clearTimeout(timer)"],
+    ["self.setTimeout", "clearInterval(timer)"],
+    ["globalThis.setInterval", "global.clearTimeout(timer)"],
+    ["globalThis.setTimeout", "global.clearInterval(timer)"],
+    ["setInterval", "global.clearTimeout(timer)"],
+    ["setTimeout", "global.clearInterval(timer)"],
+    ["window.setInterval", 'globalThis["clearTimeout"](timer)'],
+    ["(window as Window).setInterval", "(globalThis as typeof globalThis).clearTimeout(timer)"],
+    ["(self as Window).setTimeout", 'globalThis["clearInterval"](timer)'],
+    [
+      "window.setInterval",
+      "globalThis.clearTimeout(timer)",
+      'import type { Props } from "./types";',
+    ],
+    ["window.setInterval", "window.clearTimeout(timer)", 'import "./setup-dom";'],
+  ])(
+    "accepts %s with interchangeable cleanup %s and a state dependency",
+    (schedule, cleanup, preamble = "") => {
+      const result = runRule(
+        noBooleanToggleWithoutFunctionalUpdate,
+        `import { useLayoutEffect, useState } from "react";
+       ${preamble}
+       const Panel = () => {
+         const [open, setOpen] = useState(false);
+         useLayoutEffect(() => {
+           const timer = ${schedule}(() => setOpen(!open), 100);
+           return () => ${cleanup};
+         }, [open]);
+         return null;
+       };`,
+      );
+      expect(result.parseErrors).toEqual([]);
+      expect(result.diagnostics).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    ["setInterval", "return () => clearTimeout(otherTimer);", "[open]", ""],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      'import "./setup-dom";',
+    ],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      'import { type Options } from "./setup-dom";',
+    ],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      'export * from "./setup-dom";',
+    ],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      'require("./setup-dom");',
+    ],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      'module.require("./setup-dom");',
+    ],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      'void import("./setup-dom");',
+    ],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      'process.getBuiltinModule("module").createRequire(import.meta.url)("./setup-dom.cjs");',
+    ],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      'const alternate = document.querySelector("iframe").contentWindow;',
+    ],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      'const alternate = Reflect.get(document.querySelector("iframe"), "contentWindow");',
+    ],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      "export const clearNodeTestTimer = () => global.clearTimeout(testTimer);",
+    ],
+    ["window.setInterval", "return () => globalThis.clearTimeout(otherTimer);", "[open]", ""],
+    ["window.setInterval", "return () => global.clearTimeout(timer);", "[open]", ""],
+    ["self.setTimeout", "return () => global.clearInterval(timer);", "[open]", ""],
+    ["window.setInterval", "return () => otherWindow.clearTimeout(timer);", "[open]", ""],
+    ["window.setInterval", "return () => document.defaultView.clearTimeout(timer);", "[open]", ""],
+    [
+      "window.setInterval",
+      "return () => { if (enabled) globalThis.clearTimeout(timer); };",
+      "[open]",
+      "",
+    ],
+    ["window.setInterval", "return () => globalThis.clearTimeout(timer);", "[]", ""],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      "self.clearTimeout = replacement;",
+    ],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      'Object.defineProperty(self, "clearTimeout", { value: replacement });',
+    ],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      "globalThis = replacement;",
+    ],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      "const host = self; configure(host);",
+    ],
+    [
+      "window.setInterval",
+      "return () => globalThis.clearTimeout(timer);",
+      "[open]",
+      "const globalThis = otherWindow;",
+    ],
+    ["setInterval", "return () => { if (enabled) clearTimeout(timer); };", "[open]", ""],
+    ["setInterval", "return () => clearTimeout(timer);", "[]", ""],
+    [
+      "setInterval",
+      "return () => clearTimeout(timer);",
+      "[open]",
+      "const clearTimeout = () => {};",
+    ],
+    ["requestAnimationFrame", "return () => clearTimeout(timer);", "[open]", ""],
+    [
+      "setInterval",
+      "return () => clearTimeout(timer);",
+      "[open]",
+      "globalThis.clearTimeout = () => {};",
+    ],
+    [
+      "setInterval",
+      "return () => clearTimeout(timer);",
+      "[open]",
+      "const box = { host: globalThis }; box.host.clearTimeout = () => {};",
+    ],
+    ["setInterval", "return () => clearTimeout(timer, throwNow());", "[open]", ""],
+    ["setInterval", "if (enabled) return; return () => clearTimeout(timer);", "[open]", ""],
+  ])(
+    "retains the stale toggle warning without proven timer cleanup: %s %s %s %s",
+    (schedule, cleanup, dependencies, preamble) => {
+      const result = runRule(
+        noBooleanToggleWithoutFunctionalUpdate,
+        `import { useLayoutEffect, useState } from "react";
+       ${preamble}
+       const Panel = () => {
+         const [open, setOpen] = useState(false);
+         useLayoutEffect(() => {
+           const timer = ${schedule}(() => setOpen(!open), 100);
+           ${cleanup}
+         }, ${dependencies});
+         return null;
+       };`,
+      );
+      expect(result.parseErrors).toEqual([]);
+      expect(result.diagnostics).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ["async () => { await ready; setOpen(!open); }"],
+    ["() => { Promise.resolve().then(() => setOpen(!open)); }"],
+  ])("does not treat timer cleanup as canceling already deferred work: %s", (callback) => {
+    const result = runRule(
+      noBooleanToggleWithoutFunctionalUpdate,
+      `import { useLayoutEffect, useState } from "react";
+       const Panel = () => {
+         const [open, setOpen] = useState(false);
+         useLayoutEffect(() => {
+           const timer = setTimeout(${callback}, 100);
+           return () => clearInterval(timer);
+         }, [open]);
+         return null;
+       };`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(1);
+  });
+
+  it.each([
+    ["() => { setOpen(!open); }", 0],
+    ["() => { return setOpen(!open); }", 0],
+    ["() => { for (let count = 0; count < 2; count += 1) setOpen(!open); }", 1],
+    ["() => { setOpen(!open); setOpen(!open); }", 2],
+    ["(unused = setOpen(true)) => setOpen(!open)", 1],
+    ["() => setOpen(!open, setOpen(true))", 1],
+    ["() => setOpen(!open, ...extra)", 1],
+    ["() => setOpen?.(!open)", 1],
+  ])("requires one direct toggle in the timer callback: %s", (callback, diagnosticCount) => {
+    const result = runRule(
+      noBooleanToggleWithoutFunctionalUpdate,
+      `import { useLayoutEffect, useState } from "react";
+       const Panel = () => {
+         const [open, setOpen] = useState(false);
+         useLayoutEffect(() => {
+           const timer = setInterval(${callback}, 100);
+           return () => clearTimeout(timer);
+         }, [open]);
+         return null;
+       };`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(diagnosticCount);
+  });
+
+  it.each([
+    "document.defaultView.clearTimeout = () => {};",
+    'Object.defineProperty(frames, "clearTimeout", { value: () => {} });',
+    'Reflect.defineProperty(top, "clearTimeout", { value: () => {} });',
+    "Object.assign(parent, { clearTimeout: () => {} });",
+    'const realm = frames; Object.defineProperty(realm, "clearTimeout", { value: () => {} });',
+    'Object.defineProperty(window.frames, "clearTimeout", { value: () => {} });',
+    'Reflect.defineProperty(globalThis.top, "clearTimeout", { value: () => {} });',
+    "Object.assign(self.parent, { clearTimeout: () => {} });",
+    'const realm = "defaultView"; document[realm].clearTimeout = () => {};',
+    "document[realmKey][methodKey] = () => {};",
+    'const method = "clearTimeout"; host[method] = () => {};',
+    "const { defaultView: host } = ownerDocument; useHost(host);",
+  ])("retains the warning when a timer realm could be replaced: %s", (preamble) => {
+    const result = runRule(
+      noBooleanToggleWithoutFunctionalUpdate,
+      `import { useLayoutEffect, useState } from "react";
+       ${preamble}
+       const Panel = () => {
+         const [open, setOpen] = useState(false);
+         useLayoutEffect(() => {
+           const timer = setInterval(() => setOpen(!open), 100);
+           return () => clearTimeout(timer);
+         }, [open]);
+         return null;
+       };`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(1);
+  });
+
+  it.each(["frames", "top", "parent"])("ignores a shadowed local timer realm name: %s", (name) => {
+    const result = runRule(
+      noBooleanToggleWithoutFunctionalUpdate,
+      `import { useLayoutEffect, useState } from "react";
+      const ${name} = {};
+      Object.defineProperty(${name}, "clearTimeout", { value: () => {} });
+      const Signal = () => {
+        const [active, setActive] = useState(false);
+        useLayoutEffect(() => {
+          const timer = setInterval(() => setActive(!active), 100);
+          return () => clearTimeout(timer);
+        }, [active]);
+        return active ? "on" : "off";
+      };`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(0);
+  });
+
+  it("ignores non-reference realm names in properties, methods, and JSX", () => {
+    const result = runRule(
+      noBooleanToggleWithoutFunctionalUpdate,
+      `import { useLayoutEffect, useState } from "react";
+      const record = { parent: 1, frames() { return 1; } };
+      void record.parent;
+      const Signal = () => {
+        const [active, setActive] = useState(false);
+        useLayoutEffect(() => {
+          const timer = setInterval(() => setActive(!active), 100);
+          return () => clearTimeout(timer);
+        }, [active]);
+        return <span parent="label">{active ? "on" : "off"}</span>;
+      };`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(0);
+  });
+
+  it("preserves same-method cleanup despite an unrelated opaque clearer", () => {
+    const result = runRule(
+      noBooleanToggleWithoutFunctionalUpdate,
+      `import { useLayoutEffect, useState } from "react";
+      Object.defineProperty(frames, "clearTimeout", { value: () => {} });
+      const Signal = () => {
+        const [active, setActive] = useState(false);
+        useLayoutEffect(() => {
+          const timer = setInterval(() => setActive(!active), 100);
+          return () => clearInterval(timer);
+        }, [active]);
+        return active ? "on" : "off";
+      };`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(0);
+  });
+
+  it("does not accept a cross-method cleanup from an unrelated realm", () => {
+    const result = runRule(
+      noBooleanToggleWithoutFunctionalUpdate,
+      `import { useLayoutEffect, useState } from "react";
+      const Signal = () => {
+        const [active, setActive] = useState(false);
+        useLayoutEffect(() => {
+          const timer = setInterval(() => setActive(!active), 100);
+          return () => otherRealm.clearTimeout(timer);
+        }, [active]);
+        return active ? "on" : "off";
+      };`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(1);
+  });
+
+  it("retains the warning when the timer setup also runs outside React", () => {
+    const result = runRule(
+      noBooleanToggleWithoutFunctionalUpdate,
+      `import { useLayoutEffect, useState } from "react";
+       const Panel = () => {
+         const [open, setOpen] = useState(false);
+         const install = () => {
+           const timer = setInterval(() => setOpen(!open), 100);
+           return () => clearTimeout(timer);
+         };
+         install();
+         useLayoutEffect(install, [open]);
+         return null;
+       };`,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(1);
+  });
+
   it("stays quiet: Write-through mirror of an absolute external command in .then — the rule's own remediation would introduce a desync bug", () => {
     const result = runRule(
       noBooleanToggleWithoutFunctionalUpdate,

@@ -1,11 +1,36 @@
+import { isAppendOnlyExternalStoreMap } from "./utils/is-append-only-external-store-map.js";
+import { isFixedLiteralJsxReductionKey } from "./utils/is-fixed-literal-jsx-reduction-key.js";
 import { isMemoizedCountSlotMap } from "../../utils/is-memoized-count-slot-map.js";
+import { isClosedLiteralTextPlaceholder } from "../../utils/is-closed-literal-text-placeholder.js";
+import { hasFixedAnimatedSlotKeys } from "./utils/has-fixed-animated-slot-keys.js";
+import { isEmblaPositionButton } from "../../utils/is-embla-position-button.js";
 import { isReactPropRegExpTextLeaf } from "../../utils/is-react-prop-regexp-text-leaf.js";
+import { isArrayApplyPlaceholderMap } from "../../utils/is-array-apply-placeholder-map.js";
+import { STRING_SPLIT_MAX_ARGUMENT_COUNT } from "../../constants/thresholds.js";
+import { isPrimitiveStringTokenSplitChild } from "./utils/is-primitive-string-token-split-child.js";
+import { isClosedPrimitiveTextLeafKey } from "./utils/is-closed-primitive-text-leaf-key.js";
+import { isClosedEditableStringPositionKey } from "./utils/is-closed-editable-string-position-key.js";
+import { isInheritedStringTokenReceiver } from "../../utils/is-inherited-string-token-receiver.js";
+import { isLiteralJsonTextKey } from "../../utils/is-literal-json-text-key.js";
+import { createClosedJsonSnapshotOrdinalMap } from "../../utils/is-closed-json-snapshot-ordinal-map.js";
 import { findEnclosingFunction } from "../../utils/find-enclosing-function.js";
 import { hasCompleteSymbolReferences } from "../../utils/has-complete-symbol-references.js";
+import { isClosedLocalTextWrapperKey } from "./utils/is-closed-local-text-wrapper-key.js";
+import { createClosedRegExpTokenCheck } from "../../utils/create-closed-regexp-token-check.js";
 import { hasOnlyJsxKeyIndexReads } from "../../utils/has-only-jsx-key-index-reads.js";
+import { isIndexQuantityOption } from "../../utils/is-index-quantity-option.js";
 import { isJsxFragmentElement } from "../../utils/is-jsx-fragment-element.js";
 import { isPrimitiveAccumulator } from "../../utils/is-primitive-accumulator.js";
+import { isLocalRecordStringMember } from "../../utils/is-local-record-string-member.js";
+import { isFixedTextMap } from "../../utils/is-fixed-text-map.js";
+import { isFixedGeneratedOrdinalKey } from "../../utils/is-fixed-generated-ordinal-key.js";
 import { isPositionOnlyMap } from "../../utils/is-position-only-map.js";
+import { isPlaceholderIndexProjectionMap } from "../../utils/is-placeholder-index-projection-map.js";
+import { isStableRepeatedTextTupleMap } from "../../utils/is-stable-repeated-text-tuple-map.js";
+import { isPositionOnlyTextReplacement } from "../../utils/is-position-only-text-replacement.js";
+import { isFixedIntrinsicJsxMap } from "../../utils/is-fixed-intrinsic-jsx-map.js";
+import { hasVerifiedViteGeometryProject } from "../../utils/read-verified-vite-geometry-project.js";
+import { isClosedGeneratedGeometrySlotMap } from "../../utils/is-closed-generated-geometry-slot-map.js";
 import { getStaticObjectPropertyValue } from "../../utils/get-static-object-property-value.js";
 import { getNonNullishGuardedKeyValue } from "../../utils/get-non-nullish-guarded-key-value.js";
 import { getStaticKeyName } from "../../utils/get-static-key-name.js";
@@ -26,6 +51,7 @@ import { collectPatternNames } from "../../utils/collect-pattern-names.js";
 import { findVariableInitializer } from "../../utils/find-variable-initializer.js";
 import { getImportBindingForName } from "../../utils/find-import-source-for-name.js";
 import { isFunctionLike } from "../../utils/is-function-like.js";
+import { isClosedPageLinkGroup } from "../../utils/is-closed-page-link-group.js";
 import { isConstDeclaredBinding } from "../../utils/is-const-declared-binding.js";
 import { isNodeOfType } from "../../utils/is-node-of-type.js";
 import { stripParenExpression } from "../../utils/strip-paren-expression.js";
@@ -33,6 +59,8 @@ import { walkAst } from "../../utils/walk-ast.js";
 import type { EsTreeNodeOfType } from "../../utils/es-tree-node-of-type.js";
 import {
   containsStatefulDescendant,
+  hasOpaqueHtmlAttribute,
+  hasStatefulHtmlAttribute,
   PURE_SVG_PRIMITIVE_TAGS,
   STATELESS_HTML_LEAF_TAGS,
 } from "../../utils/jsx-stateless-leaf.js";
@@ -88,7 +116,7 @@ const MUTATING_ARRAY_METHOD_NAMES = new Set([
 const TYPE_RESOLUTION_DEPTH_LIMIT = 4;
 
 const ARITHMETIC_KEY_OPERATORS = new Set(["+", "-", "*", "/", "%"]);
-const bindingMutationResultsByProgram = new WeakMap<EsTreeNode, Map<string, boolean>>();
+const bindingMutationResultsByProgram = new WeakMap<EsTreeNode, Map<EsTreeNode, boolean>>();
 
 interface StaticKeyBranchValue {
   isNullish: boolean | null;
@@ -392,21 +420,32 @@ const isArrayFromCall = (node: EsTreeNode | null | undefined): boolean => {
 
 const isBindingReassignedOrMutated = (referenceNode: EsTreeNode, bindingName: string): boolean => {
   const programRoot = findProgramRoot(referenceNode);
-  if (!programRoot) return false;
-  let mutationResultsByBindingName = bindingMutationResultsByProgram.get(programRoot);
-  if (!mutationResultsByBindingName) {
-    mutationResultsByBindingName = new Map();
-    bindingMutationResultsByProgram.set(programRoot, mutationResultsByBindingName);
+  const binding = findVariableInitializer(referenceNode, bindingName);
+  if (!programRoot || !binding?.initializer) return true;
+  let mutationResultsByBinding = bindingMutationResultsByProgram.get(programRoot);
+  if (!mutationResultsByBinding) {
+    mutationResultsByBinding = new Map();
+    bindingMutationResultsByProgram.set(programRoot, mutationResultsByBinding);
   }
-  const cachedResult = mutationResultsByBindingName.get(bindingName);
+  const cachedResult = mutationResultsByBinding.get(binding.bindingIdentifier);
   if (cachedResult !== undefined) return cachedResult;
+  let hasShadowedWrite = false;
+  const belongsToBinding = (identifier: EsTreeNode): boolean => {
+    if (!isNodeOfType(identifier, "Identifier") || identifier.name !== bindingName) return false;
+    const candidateBinding = findVariableInitializer(identifier, bindingName);
+    if (candidateBinding && candidateBinding.bindingIdentifier !== binding.bindingIdentifier) {
+      hasShadowedWrite = true;
+      return false;
+    }
+    return true;
+  };
   let didFindWrite = false;
   walkAst(programRoot, (child: EsTreeNode): boolean | void => {
     if (didFindWrite) return false;
     if (
       isNodeOfType(child, "AssignmentExpression") &&
       isNodeOfType(child.left, "Identifier") &&
-      child.left.name === bindingName
+      belongsToBinding(child.left)
     ) {
       didFindWrite = true;
       return false;
@@ -414,7 +453,7 @@ const isBindingReassignedOrMutated = (referenceNode: EsTreeNode, bindingName: st
     if (
       isNodeOfType(child, "UpdateExpression") &&
       isNodeOfType(child.argument, "Identifier") &&
-      child.argument.name === bindingName
+      belongsToBinding(child.argument)
     ) {
       didFindWrite = true;
       return false;
@@ -423,15 +462,97 @@ const isBindingReassignedOrMutated = (referenceNode: EsTreeNode, bindingName: st
       isNodeOfType(child, "CallExpression") &&
       isNodeOfType(child.callee, "MemberExpression") &&
       isNodeOfType(child.callee.object, "Identifier") &&
-      child.callee.object.name === bindingName &&
       isNodeOfType(child.callee.property, "Identifier") &&
-      MUTATING_ARRAY_METHOD_NAMES.has(child.callee.property.name)
+      MUTATING_ARRAY_METHOD_NAMES.has(child.callee.property.name) &&
+      belongsToBinding(child.callee.object)
     ) {
       didFindWrite = true;
       return false;
     }
   });
-  mutationResultsByBindingName.set(bindingName, didFindWrite);
+  if (!didFindWrite && hasShadowedWrite) {
+    const declarator = binding.bindingIdentifier.parent;
+    const initializer = stripParenExpression(binding.initializer);
+    // Removing an unrelated name collision must not expose the broader legacy
+    // placeholder heuristics. Admit only an unaliased hole-array allocation.
+    const lengthObject =
+      isNodeOfType(initializer, "CallExpression") && initializer.arguments.length === 1
+        ? initializer.arguments[0]
+        : null;
+    const lengthProperty =
+      isNodeOfType(lengthObject, "ObjectExpression") && lengthObject.properties.length === 1
+        ? lengthObject.properties[0]
+        : null;
+    const hasOnlyPlaceholderHoles =
+      isArrayFromCall(initializer) &&
+      isNodeOfType(initializer, "CallExpression") &&
+      !initializer.optional &&
+      isNodeOfType(initializer.callee, "MemberExpression") &&
+      !initializer.callee.computed &&
+      !initializer.callee.optional &&
+      !findVariableInitializer(initializer, "Array") &&
+      isNodeOfType(lengthProperty, "Property") &&
+      !lengthProperty.computed &&
+      lengthProperty.kind === "init" &&
+      isNodeOfType(lengthProperty.key, "Identifier") &&
+      lengthProperty.key.name === "length" &&
+      isNodeOfType(lengthProperty.value, "Literal") &&
+      typeof lengthProperty.value.value === "number" &&
+      Number.isInteger(lengthProperty.value.value) &&
+      lengthProperty.value.value >= 0;
+    if (
+      !isNodeOfType(declarator, "VariableDeclarator") ||
+      declarator.id !== binding.bindingIdentifier ||
+      !findEnclosingFunction(declarator) ||
+      !hasOnlyPlaceholderHoles
+    ) {
+      didFindWrite = true;
+    } else {
+      walkAst(programRoot, (child: EsTreeNode): boolean | void => {
+        if (didFindWrite) return false;
+        if (
+          isNodeOfType(child, "WithStatement") ||
+          (isNodeOfType(child, "CallExpression") &&
+            isNodeOfType(child.callee, "Identifier") &&
+            child.callee.name === "eval")
+        ) {
+          didFindWrite = true;
+          return false;
+        }
+        if (
+          !isNodeOfType(child, "Identifier") ||
+          child.name !== bindingName ||
+          child === binding.bindingIdentifier
+        )
+          return;
+        const candidateBinding = findVariableInitializer(child, bindingName);
+        if (candidateBinding?.bindingIdentifier !== binding.bindingIdentifier) return;
+        const member = child.parent;
+        const call = member?.parent;
+        const callback = isNodeOfType(call, "CallExpression") ? call.arguments[0] : null;
+        if (
+          !isNodeOfType(member, "MemberExpression") ||
+          member.object !== child ||
+          member.computed ||
+          member.optional ||
+          !isNodeOfType(member.property, "Identifier") ||
+          member.property.name !== "map" ||
+          !isNodeOfType(call, "CallExpression") ||
+          call.optional ||
+          call.callee !== member ||
+          call.arguments.length !== 1 ||
+          !isNodeOfType(callback, "ArrowFunctionExpression") ||
+          callback.async ||
+          callback.params.length > 2 ||
+          callback.params.some((parameter) => isNodeOfType(parameter, "RestElement"))
+        ) {
+          didFindWrite = true;
+          return false;
+        }
+      });
+    }
+  }
+  mutationResultsByBinding.set(binding.bindingIdentifier, didFindWrite);
   return didFindWrite;
 };
 
@@ -572,7 +693,7 @@ const isArrayFromLengthObjectCall = (node: EsTreeNode): boolean => {
   if (
     first.properties.length === 1 &&
     callback &&
-    hasOnlyJsxKeyIndexReads(callback) &&
+    (hasOnlyJsxKeyIndexReads(callback) || isIndexQuantityOption(callback)) &&
     !findVariableInitializer(node, "Array")
   ) {
     const property = first.properties[0];
@@ -739,7 +860,13 @@ const isProvablyStringValued = (expression: EsTreeNode, depth: number): boolean 
   return false;
 };
 
-const isPlainStringTokenReceiver = (receiver: EsTreeNode, depth = 0): boolean => {
+const isPlainStringTokenReceiver = (
+  receiver: EsTreeNode,
+  context: RuleContext,
+  allowLocalRecordString: boolean,
+  tokenCallback: EsTreeNode | null,
+  depth = 0,
+): boolean => {
   if (depth > TYPE_RESOLUTION_DEPTH_LIMIT) return false;
   const candidate = stripParenExpression(receiver);
   if (isNodeOfType(candidate, "Identifier")) {
@@ -748,7 +875,13 @@ const isPlainStringTokenReceiver = (receiver: EsTreeNode, depth = 0): boolean =>
       binding?.initializer &&
       isConstDeclaredBinding(binding) &&
       !isBindingReassignedOrMutated(candidate, candidate.name) &&
-      isPlainStringTokenReceiver(binding.initializer, depth + 1),
+      isPlainStringTokenReceiver(
+        binding.initializer,
+        context,
+        allowLocalRecordString,
+        tokenCallback,
+        depth + 1,
+      ),
     );
   }
   if (
@@ -757,14 +890,35 @@ const isPlainStringTokenReceiver = (receiver: EsTreeNode, depth = 0): boolean =>
   )
     return false;
   const method = getStaticPropertyName(candidate.callee);
-  if (method === "split") return isProvablyStringValued(candidate.callee.object, 0);
+  if (method === "split") {
+    const separator = candidate.arguments[0];
+    return (
+      isProvablyStringValued(candidate.callee.object, 0) ||
+      (allowLocalRecordString &&
+        !candidate.optional &&
+        !candidate.callee.optional &&
+        candidate.arguments.length <= STRING_SPLIT_MAX_ARGUMENT_COUNT &&
+        (!candidate.arguments[1] ||
+          (isNodeOfType(candidate.arguments[1], "Literal") &&
+            typeof candidate.arguments[1].value === "number")) &&
+        (!separator ||
+          (isNodeOfType(separator, "Literal") && typeof separator.value === "string")) &&
+        isLocalRecordStringMember(candidate.callee.object, context, tokenCallback))
+    );
+  }
   const predicate = candidate.arguments[0];
   return (
     method === "filter" &&
     isNodeOfType(predicate, "Identifier") &&
     predicate.name === "Boolean" &&
     !findVariableInitializer(predicate, "Boolean") &&
-    isPlainStringTokenReceiver(candidate.callee.object, depth + 1)
+    isPlainStringTokenReceiver(
+      candidate.callee.object,
+      context,
+      allowLocalRecordString,
+      tokenCallback,
+      depth + 1,
+    )
   );
 };
 
@@ -2109,6 +2263,353 @@ const hasOpaqueArrayAccess = (program: EsTreeNode): boolean => {
   return found;
 };
 
+// Render maps assume ordinary arrays; known local custom receivers and overrides are excluded.
+const hasKnownLocalCustomMapReceiver = (
+  receiver: EsTreeNode,
+  context: RuleContext,
+  visitedSymbols: ReadonlySet<number> = new Set(),
+): boolean => {
+  const value = stripParenExpression(receiver);
+  if (isNodeOfType(value, "ObjectExpression")) return true;
+  if (isNodeOfType(value, "ConditionalExpression")) {
+    return (
+      hasKnownLocalCustomMapReceiver(value.consequent, context, visitedSymbols) ||
+      hasKnownLocalCustomMapReceiver(value.alternate, context, visitedSymbols)
+    );
+  }
+  if (isNodeOfType(value, "LogicalExpression")) {
+    return (
+      hasKnownLocalCustomMapReceiver(value.left, context, visitedSymbols) ||
+      hasKnownLocalCustomMapReceiver(value.right, context, visitedSymbols)
+    );
+  }
+  if (!isNodeOfType(value, "Identifier")) return false;
+  const symbol = context.scopes.symbolFor(value);
+  if (!symbol || visitedSymbols.has(symbol.id)) return false;
+  const nextVisited = new Set(visitedSymbols).add(symbol.id);
+  if (
+    isNodeOfType(symbol.declarationNode, "VariableDeclarator") &&
+    isNodeOfType(symbol.declarationNode.parent, "VariableDeclaration") &&
+    isNodeOfType(symbol.declarationNode.parent.parent, "ExportNamedDeclaration")
+  )
+    return true;
+  for (const reference of symbol.references) {
+    if (reference.flag !== "read") return true;
+    const node = reference.identifier;
+    const parent = node.parent;
+    if (
+      isNodeOfType(parent, "MemberExpression") &&
+      parent.object === node &&
+      !parent.computed &&
+      !parent.optional &&
+      getStaticPropertyName(parent) === "map"
+    ) {
+      const call = parent.parent;
+      if (isNodeOfType(call, "CallExpression") && call.callee === parent && !call.optional)
+        continue;
+      return true;
+    }
+    if (
+      isNodeOfType(parent, "VariableDeclarator") &&
+      parent.init === node &&
+      isNodeOfType(parent.id, "Identifier")
+    ) {
+      if (hasKnownLocalCustomMapReceiver(parent.id, context, nextVisited)) return true;
+      continue;
+    }
+    // Passing, exporting or storing the receiver may install an own map implementation.
+    return true;
+  }
+  return Boolean(
+    symbol.initializer && hasKnownLocalCustomMapReceiver(symbol.initializer, context, nextVisited),
+  );
+};
+
+// Follow local JSX values to an ordinary render return, rejecting stored element transports.
+const isDirectMuiSpanRenderResult = (jsxElement: EsTreeNode, context: RuleContext): boolean => {
+  let value = jsxElement;
+  const visited = new Set<EsTreeNode>();
+  while (!visited.has(value)) {
+    visited.add(value);
+    const parent = value.parent;
+    if (!parent) return false;
+    if (isNodeOfType(parent, "JSXElement") || isNodeOfType(parent, "JSXFragment")) {
+      if (
+        isNodeOfType(parent, "JSXElement") &&
+        (!isNodeOfType(parent.openingElement.name, "JSXIdentifier") ||
+          !STATELESS_HTML_LEAF_TAGS.has(parent.openingElement.name.name) ||
+          hasOpaqueHtmlAttribute(parent.openingElement) ||
+          hasStatefulHtmlAttribute(parent.openingElement))
+      )
+        return false;
+      if (!parent.children.some((child) => child === value)) return false;
+      value = parent;
+      continue;
+    }
+    if (isNodeOfType(parent, "JSXExpressionContainer")) {
+      const container = parent.parent;
+      if (
+        !container ||
+        (!isNodeOfType(container, "JSXElement") && !isNodeOfType(container, "JSXFragment")) ||
+        !container.children.some((child) => child === parent)
+      )
+        return false;
+      if (
+        isNodeOfType(container, "JSXElement") &&
+        (!isNodeOfType(container.openingElement.name, "JSXIdentifier") ||
+          !STATELESS_HTML_LEAF_TAGS.has(container.openingElement.name.name) ||
+          hasOpaqueHtmlAttribute(container.openingElement) ||
+          hasStatefulHtmlAttribute(container.openingElement))
+      )
+        return false;
+      value = container;
+      continue;
+    }
+    if (
+      isNodeOfType(parent, "ConditionalExpression") &&
+      (parent.consequent === value || parent.alternate === value)
+    ) {
+      value = parent;
+      continue;
+    }
+    if (
+      isNodeOfType(parent, "LogicalExpression") &&
+      (parent.left === value || parent.right === value)
+    ) {
+      value = parent;
+      continue;
+    }
+    let owner: EsTreeNode | null = null;
+    if (isNodeOfType(parent, "ReturnStatement") && parent.argument === value) {
+      owner = findEnclosingFunction(parent);
+    } else if (isNodeOfType(parent, "ArrowFunctionExpression") && parent.body === value) {
+      owner = parent;
+    }
+    if (!owner) return false;
+    const invocation = owner.parent;
+    if (isNodeOfType(invocation, "CallExpression") && invocation.arguments[0] === owner) {
+      const callee = invocation.callee;
+      if (
+        invocation.optional ||
+        !isNodeOfType(callee, "MemberExpression") ||
+        callee.computed ||
+        callee.optional ||
+        !isNodeOfType(callee.property, "Identifier") ||
+        callee.property.name !== "map" ||
+        hasKnownLocalCustomMapReceiver(callee.object, context)
+      )
+        return false;
+      value = invocation;
+      continue;
+    }
+    // Known local callers can transport returned elements; do not follow their value aliases.
+    let binding: EsTreeNode | null = null;
+    let exportNode: EsTreeNode | null | undefined;
+    if (isNodeOfType(owner, "FunctionDeclaration")) {
+      binding = owner.id ?? null;
+      exportNode = owner.parent;
+    } else if (
+      isNodeOfType(invocation, "VariableDeclarator") &&
+      invocation.init === owner &&
+      isNodeOfType(invocation.id, "Identifier") &&
+      isNodeOfType(invocation.parent, "VariableDeclaration") &&
+      invocation.parent.kind === "const"
+    ) {
+      binding = invocation.id;
+      exportNode = invocation.parent.parent;
+    }
+    if (
+      !binding ||
+      !isNodeOfType(exportNode, "ExportNamedDeclaration") ||
+      !isNodeOfType(exportNode.parent, "Program")
+    )
+      return false;
+    const functionDeclaration = isNodeOfType(owner, "FunctionDeclaration") ? owner : null;
+    const outerSymbol = functionDeclaration?.id
+      ? context.scopes.scopeFor(owner).symbolsByName.get(functionDeclaration.id.name)
+      : context.scopes.symbolFor(binding);
+    if (!outerSymbol || (functionDeclaration && outerSymbol.declarationNode !== owner))
+      return false;
+    const selfName =
+      isNodeOfType(owner, "FunctionDeclaration") || isNodeOfType(owner, "FunctionExpression")
+        ? owner.id
+        : null;
+    const selfSymbol = selfName ? context.scopes.symbolFor(selfName) : null;
+    if (selfName && selfSymbol?.declarationNode !== owner) return false;
+
+    return (selfSymbol ? [outerSymbol, selfSymbol] : [outerSymbol]).every((symbol) =>
+      symbol.references.every((reference) => {
+        const node = reference.identifier;
+        const use = node.parent;
+        return (
+          reference.flag === "read" &&
+          isNodeOfType(node, "JSXIdentifier") &&
+          (isNodeOfType(use, "JSXOpeningElement") || isNodeOfType(use, "JSXClosingElement")) &&
+          use.name === node
+        );
+      }),
+    );
+  }
+  return false;
+};
+
+// Recognize immutable direct MUI span wrappers with static inline-text styling.
+const isDirectMuiStyledSpan = (
+  openingElement: EsTreeNodeOfType<"JSXOpeningElement">,
+  context: RuleContext,
+  wrapperCertificates: Map<number, boolean>,
+  factoryCertificates: Map<number, boolean>,
+): boolean => {
+  if (!isNodeOfType(openingElement.name, "JSXIdentifier")) return false;
+  const symbol = context.scopes.symbolFor(openingElement.name);
+  if (!symbol || symbol.kind !== "const") return false;
+  const cached = wrapperCertificates.get(symbol.id);
+  if (cached !== undefined) return cached;
+  const classify = (): boolean => {
+    const declaration = symbol.declarationNode;
+    if (
+      !isNodeOfType(declaration, "VariableDeclarator") ||
+      declaration.id !== symbol.bindingIdentifier ||
+      !isNodeOfType(declaration.parent, "VariableDeclaration") ||
+      declaration.parent.kind !== "const" ||
+      declaration.parent.parent?.type === "ExportNamedDeclaration" ||
+      declaration.parent.parent?.type === "ExportDefaultDeclaration" ||
+      !declaration.init
+    )
+      return false;
+    const definition = stripParenExpression(declaration.init);
+    if (!isNodeOfType(definition, "TaggedTemplateExpression")) return false;
+    const tag = stripParenExpression(definition.tag);
+    if (
+      !isNodeOfType(tag, "CallExpression") ||
+      tag.optional ||
+      tag.arguments.length !== 1 ||
+      !isNodeOfType(tag.arguments[0], "Literal") ||
+      tag.arguments[0].value !== "span" ||
+      !isNodeOfType(tag.callee, "Identifier")
+    )
+      return false;
+    const factory = context.scopes.symbolFor(tag.callee);
+    if (!factory || factory.kind !== "import") return false;
+    const specifier = factory.declarationNode;
+    if (
+      !isNodeOfType(specifier, "ImportSpecifier") ||
+      !isNodeOfType(specifier.imported, "Identifier") ||
+      specifier.imported.name !== "styled" ||
+      !isNodeOfType(specifier.parent, "ImportDeclaration") ||
+      specifier.parent.source.value !== "@mui/material" ||
+      specifier.parent.importKind === "type" ||
+      specifier.importKind === "type"
+    )
+      return false;
+    // A factory alias, member write, call escape or export is outside this certificate.
+    let factorySafe = factoryCertificates.get(factory.id);
+    if (factorySafe === undefined) {
+      factorySafe =
+        factory.references.length > 0 &&
+        factory.references.every((reference) => {
+          const node = reference.identifier;
+          const call = node.parent;
+          return (
+            reference.flag === "read" &&
+            isNodeOfType(call, "CallExpression") &&
+            call.callee === node &&
+            !call.optional &&
+            call.arguments.length === 1 &&
+            isNodeOfType(call.arguments[0], "Literal") &&
+            call.arguments[0].value === "span" &&
+            isNodeOfType(call.parent, "TaggedTemplateExpression") &&
+            call.parent.tag === call
+          );
+        });
+      factoryCertificates.set(factory.id, factorySafe);
+    }
+    if (!factorySafe) return false;
+    const styleDeclarations = definition.quasi.quasis
+      .map((part) => part.value.cooked ?? part.value.raw)
+      .join("palette")
+      .split(";");
+    if (
+      !styleDeclarations.every((declaration) => {
+        const style = declaration.trim();
+        return (
+          style === "" ||
+          /^(?:background|background-color|color|text-decoration)\s*:[^{}]+$/.test(style)
+        );
+      })
+    )
+      return false;
+    // Restrict interpolations to destructured theme palette member reads.
+    if (
+      !definition.quasi.expressions.every((expression) => {
+        if (
+          !isNodeOfType(expression, "ArrowFunctionExpression") ||
+          expression.async ||
+          expression.params.length !== 1 ||
+          !isNodeOfType(expression.params[0], "ObjectPattern")
+        )
+          return false;
+        const properties = expression.params[0].properties;
+        if (properties.length !== 1) return false;
+        const property = properties[0];
+        if (
+          !isNodeOfType(property, "Property") ||
+          property.computed ||
+          property.method ||
+          property.kind !== "init" ||
+          !isNodeOfType(property.key, "Identifier") ||
+          property.key.name !== "theme" ||
+          !isNodeOfType(property.value, "Identifier")
+        )
+          return false;
+        const themeSymbol = context.scopes.symbolFor(property.value);
+        if (!themeSymbol) return false;
+        let value = stripParenExpression(expression.body);
+        const names: string[] = [];
+        while (isNodeOfType(value, "MemberExpression")) {
+          if (value.computed || value.optional || !isNodeOfType(value.property, "Identifier"))
+            return false;
+          names.unshift(value.property.name);
+          value = stripParenExpression(value.object);
+        }
+        return (
+          names.length >= 2 &&
+          names[0] === "palette" &&
+          isNodeOfType(value, "Identifier") &&
+          context.scopes.symbolFor(value) === themeSymbol
+        );
+      })
+    )
+      return false;
+    // Every component use must stay a key-only JSX element. Never follow value aliases.
+    if (symbol.references.length === 0) return false;
+    return symbol.references.every((reference) => {
+      const node = reference.identifier;
+      const parent = node.parent;
+      if (reference.flag !== "read" || !isNodeOfType(node, "JSXIdentifier")) return false;
+      if (!isNodeOfType(parent, "JSXClosingElement") && !isNodeOfType(parent, "JSXOpeningElement"))
+        return false;
+      const element = parent.parent;
+      if (
+        parent.name !== node ||
+        !isNodeOfType(element, "JSXElement") ||
+        !isDirectMuiSpanRenderResult(element, context)
+      )
+        return false;
+      if (isNodeOfType(parent, "JSXClosingElement")) return true;
+      return parent.attributes.every(
+        (attribute) =>
+          isNodeOfType(attribute, "JSXAttribute") &&
+          isNodeOfType(attribute.name, "JSXIdentifier") &&
+          attribute.name.name === "key",
+      );
+    });
+  };
+  const result = classify();
+  wrapperCertificates.set(symbol.id, result);
+  return result;
+};
+
 export const noArrayIndexAsKey = defineRule({
   id: "no-array-index-as-key",
   title: "Array index used as a key",
@@ -2116,6 +2617,10 @@ export const noArrayIndexAsKey = defineRule({
   recommendation:
     "Use a stable id from the item, like `key={item.id}` or `key={item.slug}`. Index keys break when the list reorders or filters.",
   create: (context: RuleContext) => {
+    let isClosedJsonSnapshotOrdinalMap = createClosedJsonSnapshotOrdinalMap(context);
+    const isClosedRegExpTokenMap = createClosedRegExpTokenCheck(context);
+    const styledSpanCertificates = new Map<number, boolean>();
+    const styledFactoryCertificates = new Map<number, boolean>();
     const reportIndexKey = (node: EsTreeNode, indexName: string): void => {
       context.report({
         node,
@@ -2123,6 +2628,9 @@ export const noArrayIndexAsKey = defineRule({
       });
     };
     return {
+      Program() {
+        isClosedJsonSnapshotOrdinalMap = createClosedJsonSnapshotOrdinalMap(context);
+      },
       CallExpression(node: EsTreeNodeOfType<"CallExpression">) {
         if (!isReactApiCall(node, "cloneElement", context.scopes, { resolveNamedAliases: true }))
           return;
@@ -2154,12 +2662,76 @@ export const noArrayIndexAsKey = defineRule({
         if (hasStablePrivateArraySlots(node, indexUse, context)) return;
         if (
           indexUse.binding.iteratorCall &&
-          (isPositionOnlyMap(indexUse.binding.iteratorCall, context.scopes) ||
+          (isClosedJsonSnapshotOrdinalMap(indexUse.binding.iteratorCall) ||
+            isFixedIntrinsicJsxMap(indexUse.binding.iteratorCall, context.scopes) ||
+            isPositionOnlyMap(indexUse.binding.iteratorCall, context.scopes) ||
+            isPositionOnlyTextReplacement(indexUse.binding.iteratorCall, node, context.scopes) ||
             isCountBuiltPlaceholderArray(indexUse.binding.iteratorCall, context) ||
-            isMemoizedCountSlotMap(indexUse.binding.iteratorCall, context))
+            isFixedGeneratedOrdinalKey(indexUse.binding.iteratorCall, node, context) ||
+            isLiteralJsonTextKey({
+              keyAttribute: node,
+              iteratorCall: indexUse.binding.iteratorCall,
+              scopes: context.scopes,
+            }) ||
+            isMemoizedCountSlotMap(indexUse.binding.iteratorCall, context) ||
+            isStableRepeatedTextTupleMap(
+              indexUse.binding.iteratorCall,
+              context.scopes,
+              () => context.getSourceText?.() ?? context.sourceCode?.getText?.(),
+            ) ||
+            isArrayApplyPlaceholderMap(indexUse.binding.iteratorCall, context.scopes) ||
+            hasFixedAnimatedSlotKeys(node, indexUse.binding.iteratorCall, context) ||
+            isPlaceholderIndexProjectionMap(indexUse.binding.iteratorCall, context.scopes) ||
+            isFixedTextMap(indexUse.binding.iteratorCall, node, context))
+        )
+          return;
+        if (
+          indexUse.binding.iteratorCall &&
+          (isClosedEditableStringPositionKey(node, indexUse.binding.iteratorCall, context) ||
+            (isClosedGeneratedGeometrySlotMap(node, indexUse.binding.iteratorCall, context) &&
+              hasVerifiedViteGeometryProject(context)))
+        )
+          return;
+        if (
+          indexUse.binding.iteratorCall === null &&
+          indexUse.binding.indexParameterPosition === 0 &&
+          indexUse.binding.bindingFunction &&
+          isClosedPageLinkGroup(
+            indexUse.binding.bindingFunction,
+            indexUse.identifier,
+            node,
+            context.scopes,
+          )
+        )
+          return;
+        if (
+          indexUse.binding.iteratorCall === null &&
+          indexUse.binding.indexParameterPosition === 2 &&
+          isFixedLiteralJsxReductionKey(node, context)
+        )
+          return;
+        if (isClosedLocalTextWrapperKey({ attribute: node, context })) return;
+        if (
+          indexUse.binding.iteratorCall &&
+          node.value.expression === indexUse.identifier &&
+          isAppendOnlyExternalStoreMap(indexUse.binding.iteratorCall, indexUse.identifier, context)
         )
           return;
         const indexName = indexUse.identifier.name;
+        const iteratorCall = indexUse.binding.iteratorCall;
+        const keyedElement = node.parent?.parent;
+        if (
+          iteratorCall &&
+          isNodeOfType(keyedElement, "JSXElement") &&
+          isClosedLiteralTextPlaceholder({
+            jsxElement: keyedElement,
+            keyAttribute: node,
+            iteratorCall,
+            scopes: context.scopes,
+          })
+        ) {
+          return;
+        }
         const keyTemplate = resolveKeyTemplateLiteral(node.value.expression);
 
         const itemNames = findIteratorItemNamesOfBinding(indexUse.binding);
@@ -2175,11 +2747,23 @@ export const noArrayIndexAsKey = defineRule({
           isDynamicReactChildrenExpression(iteratorCallee.object, 0),
         );
 
+        if (
+          indexUse.binding.iteratorCall &&
+          isEmblaPositionButton(node, indexUse.binding.iteratorCall, context)
+        )
+          return;
         const openingElement = node.parent;
         if (openingElement && isNodeOfType(openingElement, "JSXOpeningElement")) {
           const elementName = openingElement.name as EsTreeNode;
           if (isNodeOfType(elementName, "JSXIdentifier")) {
-            if (elementName.name === "Fragment") {
+            const isStyledSpan = isDirectMuiStyledSpan(
+              openingElement,
+              context,
+              styledSpanCertificates,
+              styledFactoryCertificates,
+            );
+            const effectiveTag = isStyledSpan ? "span" : elementName.name;
+            if (effectiveTag === "Fragment") {
               if (
                 !fragmentHasStatefulChildren(
                   openingElement,
@@ -2190,12 +2774,12 @@ export const noArrayIndexAsKey = defineRule({
               ) {
                 return;
               }
-            } else if (PURE_SVG_PRIMITIVE_TAGS.has(elementName.name)) {
+            } else if (PURE_SVG_PRIMITIVE_TAGS.has(effectiveTag)) {
               // Pure SVG primitives (`<g>`, `<path>`, …) only re-diff
               // attributes on reorder — no observable consequence, UNLESS
               // the callback filters rows out (positions shift with data).
               if (!callbackFiltersRows(indexUse.binding.bindingFunction)) return;
-            } else if (STATELESS_HTML_LEAF_TAGS.has(elementName.name)) {
+            } else if (STATELESS_HTML_LEAF_TAGS.has(effectiveTag)) {
               // Stateless HTML leaf element whose subtree contains no
               // form controls, no media, no custom components, no
               // function-call children — reorder hazard doesn't apply.
@@ -2206,7 +2790,7 @@ export const noArrayIndexAsKey = defineRule({
               // renderer `children`).
               const jsxElement = openingElement.parent;
               if (jsxElement && isNodeOfType(jsxElement, "JSXElement")) {
-                const isInlineTextRun = INLINE_TEXT_LEAF_TAGS.has(elementName.name);
+                const isInlineTextRun = INLINE_TEXT_LEAF_TAGS.has(effectiveTag);
                 if (
                   isInlineTextRun &&
                   indexUse.binding.iteratorCall &&
@@ -2218,11 +2802,45 @@ export const noArrayIndexAsKey = defineRule({
                   })
                 )
                   return;
+
+                const allowLocalRecordString =
+                  isInlineTextRun &&
+                  openingElement.attributes.every(
+                    (attribute) =>
+                      isNodeOfType(attribute, "JSXAttribute") &&
+                      isNodeOfType(attribute.name, "JSXIdentifier") &&
+                      (attribute.name.name === "key" || attribute.name.name === "className"),
+                  ) &&
+                  jsxElement.children.every(
+                    (child) =>
+                      isNodeOfType(child, "JSXText") ||
+                      (isNodeOfType(child, "JSXExpressionContainer") &&
+                        isNodeOfType(child.expression, "Identifier") &&
+                        itemNames.has(child.expression.name) &&
+                        Boolean(
+                          context.scopes
+                            .symbolFor(child.expression)
+                            ?.references.every((reference) => reference.flag === "read"),
+                        )),
+                  );
                 let primitiveItemNames = EMPTY_NAME_SET;
                 if (
-                  iteratorCallee &&
-                  isNodeOfType(iteratorCallee, "MemberExpression") &&
-                  isPlainStringTokenReceiver(iteratorCallee.object)
+                  (iteratorCallee &&
+                    isNodeOfType(iteratorCallee, "MemberExpression") &&
+                    (isPlainStringTokenReceiver(
+                      iteratorCallee.object,
+                      context,
+                      allowLocalRecordString,
+                      indexUse.binding.bindingFunction,
+                    ) ||
+                      isInheritedStringTokenReceiver(
+                        iteratorCallee.object,
+                        context.filename,
+                        context.scopes,
+                      ))) ||
+                  (isInlineTextRun &&
+                    indexUse.binding.iteratorCall &&
+                    isClosedRegExpTokenMap(indexUse.binding.iteratorCall))
                 )
                   primitiveItemNames = itemNames;
                 else if (keyTemplate)
@@ -2253,10 +2871,23 @@ export const noArrayIndexAsKey = defineRule({
                     primitiveItemNames = itemNames;
                   }
                 }
+
+                const selectedIteratorCall = indexUse.binding.iteratorCall;
                 const isStateful =
                   (hasDynamicReactChildren &&
                     elementHasDirectItemChild(openingElement, itemNames)) ||
                   containsStatefulDescendant(jsxElement, {
+                    primitiveChild:
+                      selectedIteratorCall && primitiveItemNames === itemNames
+                        ? (expression) =>
+                            isPrimitiveStringTokenSplitChild(
+                              expression,
+                              selectedIteratorCall,
+                              jsxElement,
+                              context.scopes,
+                            )
+                        : undefined,
+                    certifiedRootIntrinsicTag: isStyledSpan ? "span" : undefined,
                     memberRootNames: isInlineTextRun ? itemNames : EMPTY_NAME_SET,
                     bareIdentifierNames:
                       primitiveItemNames.size > 0
@@ -2283,6 +2914,11 @@ export const noArrayIndexAsKey = defineRule({
             return;
           }
         }
+
+        if (
+          isClosedPrimitiveTextLeafKey(node, context, (input) => isProvablyStringValued(input, 0))
+        )
+          return;
 
         reportIndexKey(node, indexName);
       },

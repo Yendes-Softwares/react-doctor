@@ -1,3 +1,4 @@
+import { hasNativeIframeReadinessConsumption } from "./utils/has-native-iframe-readiness-consumption.js";
 import type { Reference } from "eslint-scope";
 import { EFFECT_HOOK_NAMES } from "../../constants/react.js";
 import { hasRootKeyedEffectDependency } from "./utils/has-root-keyed-effect-dependency.js";
@@ -9,10 +10,15 @@ import type { EsTreeNode } from "../../utils/es-tree-node.js";
 import type { EsTreeNodeOfType } from "../../utils/es-tree-node-of-type.js";
 import { findEnclosingFunction } from "../../utils/find-enclosing-function.js";
 import { getDirectConstInitializer } from "../../utils/get-direct-const-initializer.js";
+import { getNodeEndIndex } from "../../utils/get-node-end-index.js";
 import { getRangeStart } from "../../utils/get-range-start.js";
 import { hasEnclosingTypeParameterNamed } from "../../utils/has-enclosing-type-parameter-named.js";
+import { isAstDescendant } from "../../utils/is-ast-descendant.js";
 import { isFunctionLike } from "../../utils/is-function-like.js";
-import { isNodeReachableWithinFunction } from "../../utils/is-node-reachable-within-function.js";
+import {
+  isInsideStaticallyUnreachableBranch,
+  isNodeReachableWithinFunction,
+} from "../../utils/is-node-reachable-within-function.js";
 import { isOutsideAllFunctions } from "../../utils/is-outside-all-functions.js";
 import { isPureIdentityFunction } from "../../utils/is-pure-identity-function.js";
 import { isReactApiCall } from "../../utils/is-react-api-call.js";
@@ -48,8 +54,16 @@ import {
   type ResolvedStateWriteSite,
 } from "./utils/collect-effect-state-write-facts.js";
 import { isClosedInvariantBooleanReset } from "./utils/is-closed-invariant-boolean-reset.js";
+
+import { hasKeyedImmutableRecordReset } from "./utils/has-keyed-immutable-record-reset.js";
+import { isMatchedSlateCurrentFocusRead } from "./utils/is-matched-slate-current-focus-read.js";
+import { hasIndependentVisibleReducer } from "./utils/has-independent-visible-reducer.js";
 import { hasResourceLifecycleSetterWriter } from "./utils/has-resource-lifecycle-setter-writer.js";
+import { hasPostcommitFocusRequestConsumption } from "./utils/has-postcommit-focus-request-consumption.js";
+import { getDirectPrimitiveSetterArgument } from "./utils/get-direct-primitive-setter-argument.js";
+import { hasIndependentRequestCleanup } from "./utils/has-independent-request-cleanup.js";
 import { hasSynchronousResourceLifecycleTransition } from "./utils/has-synchronous-resource-lifecycle-transition.js";
+import { hasUnresetNativeComponentState } from "./utils/has-unreset-native-component-state.js";
 import { getStaticMemberPropertyName } from "./utils/static-member-property-name.js";
 
 // 1:1 port of upstream `src/rules/no-reset-all-state-on-prop-change.js`.
@@ -834,6 +848,7 @@ const isSetStateToInitialValue = (
       return false;
     }
   }
+  if (callExpr && isMatchedSlateCurrentFocusRead(context, useStateDecl, callExpr)) return false;
   return getNodeText(setStateToValue) === getNodeText(stateInitialValue);
 };
 
@@ -1148,7 +1163,7 @@ const getSetterExposureConditions = (
   return conditionsByReference;
 };
 
-const areAllSetterWritesVisibilityGuarded = (
+const areAllSetterWritesHiddenSafe = (
   analysis: ProgramAnalysis,
   context: RuleContext,
   componentNode: EsTreeNode,
@@ -1161,8 +1176,41 @@ const areAllSetterWritesVisibilityGuarded = (
     resetSetterReferences.map((setterReference) => setterReference.identifier),
   );
   const setterVariables = new Set(resetSetterReferences.map((reference) => reference.resolved));
+  const areFocalResetsHidden = resetSetterReferences.every((setterReference) => {
+    const setterCall = getCallExpr(setterReference);
+    return Boolean(
+      setterCall &&
+      getImpliedDependencyValue(
+        collectExposureConditions(
+          analysis,
+          context,
+          setterCall,
+          componentNode,
+          dependencySymbolIds,
+        ),
+        dependencyFormulas,
+      ) === !visibleDependencyValue,
+    );
+  });
+  const resetLiteralBySetter = new Map<Reference["resolved"], EsTreeNodeOfType<"Literal"> | null>();
+  if (areFocalResetsHidden) {
+    for (const resetReference of resetSetterReferences) {
+      const resetLiteral = getDirectPrimitiveSetterArgument(resetReference);
+      const previousLiteral = resetLiteralBySetter.get(resetReference.resolved);
+      const hasConflictingLiteral =
+        resetLiteralBySetter.has(resetReference.resolved) &&
+        (!previousLiteral ||
+          !resetLiteral ||
+          !Object.is(previousLiteral.value, resetLiteral.value));
+      resetLiteralBySetter.set(
+        resetReference.resolved,
+        hasConflictingLiteral ? null : resetLiteral,
+      );
+    }
+  }
   for (const setterVariable of setterVariables) {
     if (!setterVariable) return false;
+    const resetLiteral = resetLiteralBySetter.get(setterVariable);
     for (const setterReference of setterVariable.references) {
       if (
         setterVariable.identifiers.some((identifier) => identifier === setterReference.identifier)
@@ -1172,6 +1220,12 @@ const areAllSetterWritesVisibilityGuarded = (
       if (resetIdentifiers.has(setterReference.identifier)) continue;
       const setterCall = getCallExpr(setterReference);
       if (!setterCall && !getForwardedSetterWrite(analysis, context, setterReference)) return false;
+      const writtenLiteral = resetLiteral
+        ? getDirectPrimitiveSetterArgument(setterReference)
+        : null;
+      if (resetLiteral && writtenLiteral && Object.is(resetLiteral.value, writtenLiteral.value)) {
+        continue;
+      }
       const conditionsByExposure = getSetterExposureConditions(
         analysis,
         context,
@@ -1259,7 +1313,7 @@ const areAllResetStateReadsHiddenUntilReset = (
   return Boolean(
     resetStateSymbolsById.size > 0 &&
     visibleDependencyValue !== null &&
-    areAllSetterWritesVisibilityGuarded(
+    areAllSetterWritesHiddenSafe(
       analysis,
       context,
       componentNode,
@@ -1271,7 +1325,81 @@ const areAllResetStateReadsHiddenUntilReset = (
   );
 };
 
-const findPropUsedToResetAllState = (
+const isDirectAbruptCompletion = (statement: EsTreeNode): boolean =>
+  isNodeOfType(statement, "BreakStatement") ||
+  isNodeOfType(statement, "ContinueStatement") ||
+  isNodeOfType(statement, "ReturnStatement") ||
+  isNodeOfType(statement, "ThrowStatement");
+
+const getLiteralSwitchValue = (expression: EsTreeNode) => {
+  const value = stripParenExpression(expression);
+  if (!isNodeOfType(value, "Literal") || "regex" in value) return undefined;
+  const { value: literal } = value;
+  return literal === null ||
+    typeof literal === "string" ||
+    typeof literal === "number" ||
+    typeof literal === "boolean" ||
+    typeof literal === "bigint"
+    ? literal
+    : undefined;
+};
+
+const isUnselectedSwitchCase = (target: EsTreeNodeOfType<"SwitchCase">): boolean => {
+  const owner = target.parent;
+  if (!isNodeOfType(owner, "SwitchStatement")) return false;
+  const value = getLiteralSwitchValue(owner.discriminant);
+  if (
+    value === undefined ||
+    owner.cases.some(({ test }) => test && getLiteralSwitchValue(test) === undefined)
+  ) {
+    return false;
+  }
+  const targetIndex = owner.cases.findIndex((candidate) => candidate === target);
+  if (targetIndex < 0) return false;
+  const firstMatch = owner.cases.findIndex(
+    ({ test }) => test && getLiteralSwitchValue(test) === value,
+  );
+  const entry = firstMatch < 0 ? owner.cases.findIndex(({ test }) => test === null) : firstMatch;
+  return (
+    entry < 0 ||
+    targetIndex < entry ||
+    owner.cases
+      .slice(entry, targetIndex)
+      .some(({ consequent }) => consequent.some(isDirectAbruptCompletion))
+  );
+};
+
+// Use local syntax for the census. The CFG does not route every abrupt
+// completion through finally and cannot always distinguish switch/loop exits.
+const isStaticallyUnreachableResetCall = (call: EsTreeNode): boolean => {
+  const owner = findEnclosingFunction(call);
+  if (!owner) return false;
+  if (isInsideStaticallyUnreachableBranch(call, { boundary: owner })) return true;
+
+  let child = call;
+  for (let parent = child.parent; parent && parent !== owner; parent = parent.parent) {
+    const siblings = isNodeOfType(parent, "BlockStatement")
+      ? parent.body
+      : isNodeOfType(parent, "SwitchCase")
+        ? parent.consequent
+        : null;
+    const childIndex = siblings?.findIndex((statement) => statement === child) ?? -1;
+    if (childIndex >= 0 && isNodeOfType(parent, "SwitchCase") && isUnselectedSwitchCase(parent)) {
+      return true;
+    }
+    if (
+      siblings &&
+      childIndex > 0 &&
+      siblings.slice(0, childIndex).some(isDirectAbruptCompletion)
+    ) {
+      return true;
+    }
+    child = parent;
+  }
+  return false;
+};
+
+const findPropChangeResetSites = (
   analysis: ProgramAnalysis,
   context: RuleContext,
   effectFnRefs: Reference[],
@@ -1279,26 +1407,29 @@ const findPropUsedToResetAllState = (
   useEffectNode: EsTreeNode,
   effectFn: EsTreeNode,
   mediaReceiverCache: WeakMap<SymbolDescriptor, boolean>,
-): Reference | null => {
+): ReadonlyArray<EsTreeNode> | null => {
   // A setter that only runs inside a listener / observer / subscription
   // callback fires on that event, not when the prop changes — only
   // synchronous setter calls are the reset-on-prop-change shape.
+  const forwardedWritesByReference = new Map<Reference, ResolvedStateWriteSite>();
+  const reachableEffectFnRefs = effectFnRefs.filter((ref) => {
+    const forwardedWrite = getForwardedSetterWrite(analysis, context, ref);
+    const call = forwardedWrite?.node ?? getCallExpr(ref);
+    if (call && isStaticallyUnreachableResetCall(call)) return false;
+    if (forwardedWrite) forwardedWritesByReference.set(ref, forwardedWrite);
+    return true;
+  });
   const stateSetterVariablesByReference = new Map<Reference, Reference["resolved"]>(
-    effectFnRefs.map((reference) => [
+    reachableEffectFnRefs.map((reference) => [
       reference,
       resolveStateSetterReference(analysis, reference)?.resolved ?? null,
     ]),
   );
-  const forwardedWritesByReference = new Map<Reference, ResolvedStateWriteSite>();
-  for (const ref of effectFnRefs) {
-    const forwardedWrite = getForwardedSetterWrite(analysis, context, ref);
-    if (forwardedWrite) forwardedWritesByReference.set(ref, forwardedWrite);
-  }
   const isSyncSetterWrite = (ref: Reference): boolean =>
     isSyncStateSetterCall(analysis, ref, effectFn) ||
     (forwardedWritesByReference.has(ref) &&
       isSynchronous(ref.identifier as unknown as EsTreeNode, effectFn));
-  const stateSetterRefs = effectFnRefs.filter(isSyncSetterWrite);
+  const stateSetterRefs = reachableEffectFnRefs.filter(isSyncSetterWrite);
   if (stateSetterRefs.length === 0) return null;
 
   const allResetToInitial = stateSetterRefs.every((ref) =>
@@ -1334,14 +1465,13 @@ const findPropUsedToResetAllState = (
   ) {
     return null;
   }
-
   // The sync reset is the loading phase of a fetch lifecycle when the SAME
   // state is set again from an async continuation inside this effect (the
   // real value arrives later; cleanup cancels stale requests) — freecut
   // inline-source-preview / inline-composition-preview in the delta audit.
   const isEveryResetReloadedAsync = stateSetterRefs.every(
     (setterRef) =>
-      effectFnRefs.some(
+      reachableEffectFnRefs.some(
         (otherRef) =>
           otherRef !== setterRef &&
           stateSetterVariablesByReference.get(otherRef) ===
@@ -1349,7 +1479,13 @@ const findPropUsedToResetAllState = (
           (Boolean(getCallExpr(otherRef)) || forwardedWritesByReference.has(otherRef)) &&
           !isSyncSetterWrite(otherRef),
       ) ||
-      effectInvokesAsyncSetterReloadHelper(analysis, context, effectFnRefs, effectFn, setterRef),
+      effectInvokesAsyncSetterReloadHelper(
+        analysis,
+        context,
+        reachableEffectFnRefs,
+        effectFn,
+        setterRef,
+      ),
   );
   if (isEveryResetReloadedAsync) return null;
 
@@ -1361,6 +1497,17 @@ const findPropUsedToResetAllState = (
     stateSetterRefs.map((setterRef) => stateSetterVariablesByReference.get(setterRef)),
   );
   if (resetStateVariables.size !== countUseStates(analysis, containing)) return null;
+
+  if (
+    stateSetterRefs.length === 1 &&
+    hasPostcommitFocusRequestConsumption(
+      useEffectNode,
+      getUseStateDecl(analysis, stateSetterRefs[0]),
+      context,
+    )
+  ) {
+    return null;
+  }
 
   const componentFunctionNode = containing ? getComponentFunctionNode(containing) : null;
   if (
@@ -1377,23 +1524,75 @@ const findPropUsedToResetAllState = (
   }
   if (
     componentFunctionNode &&
-    areAllResetStateReadsHiddenUntilReset(
+    hasUnresetNativeComponentState({
       analysis,
       context,
-      componentFunctionNode,
-      stateSetterRefs,
-      depsRefs,
-    )
+      componentFunction: componentFunctionNode,
+      effectCall: useEffectNode,
+      resetSetterReferences: stateSetterRefs,
+    })
+  ) {
+    return null;
+  }
+  if (
+    componentFunctionNode &&
+    (hasIndependentVisibleReducer(componentFunctionNode, useEffectNode, effectFn, context.scopes) ||
+      areAllResetStateReadsHiddenUntilReset(
+        analysis,
+        context,
+        componentFunctionNode,
+        stateSetterRefs,
+        depsRefs,
+      ))
   ) {
     return null;
   }
 
-  for (const depRef of depsRefs) {
-    for (const upRef of getUpstreamRefs(analysis, depRef)) {
-      if (isProp(analysis, upRef)) return upRef;
-    }
+  const hasPropDependency = depsRefs.some((dependency) =>
+    getUpstreamRefs(analysis, dependency).some((reference) => isProp(analysis, reference)),
+  );
+  if (!hasPropDependency) return null;
+  if (
+    !stateSetterRefs.some((reference) => forwardedWritesByReference.has(reference)) &&
+    hasIndependentRequestCleanup({
+      analysis,
+      context,
+      effect: useEffectNode,
+      resetSetterReferences: stateSetterRefs,
+      isInitialStateWrite: (reference) =>
+        isSetStateToInitialValue(analysis, context, reference, undefined),
+    })
+  ) {
+    return null;
   }
-  return null;
+
+  const effectStart = getRangeStart(useEffectNode);
+  const effectEnd = getNodeEndIndex(useEffectNode);
+  if (effectStart === null || effectEnd <= effectStart) return [];
+  const resetSites = new Set<EsTreeNode>();
+  for (const setterReference of stateSetterRefs) {
+    const site = getCallExpr(setterReference);
+    if (
+      forwardedWritesByReference.has(setterReference) ||
+      !isNodeOfType(site, "CallExpression") ||
+      findEnclosingFunction(site) !== effectFn ||
+      !isAstDescendant(site, useEffectNode)
+    ) {
+      return [];
+    }
+    const siteStart = getRangeStart(site);
+    const siteEnd = getNodeEndIndex(site);
+    if (
+      siteStart === null ||
+      siteStart < effectStart ||
+      siteEnd <= siteStart ||
+      siteEnd > effectEnd
+    ) {
+      return [];
+    }
+    resetSites.add(site);
+  }
+  return [...resetSites];
 };
 
 export const noResetAllStateOnPropChange = defineRule({
@@ -1418,7 +1617,7 @@ export const noResetAllStateOnPropChange = defineRule({
         const effectFn = getEffectFn(analysis, node);
         if (!effectFn) return;
 
-        const propUsedToReset = findPropUsedToResetAllState(
+        const resetSites = findPropChangeResetSites(
           analysis,
           context,
           effectFnRefs,
@@ -1427,9 +1626,17 @@ export const noResetAllStateOnPropChange = defineRule({
           effectFn,
           mediaReceiverCache,
         );
-        if (!propUsedToReset) return;
+        if (!resetSites) return;
+        const componentFunctionNode = containing ? getComponentFunctionNode(containing) : null;
+        if (
+          componentFunctionNode &&
+          hasKeyedImmutableRecordReset(componentFunctionNode, node, context)
+        )
+          return;
+        if (hasNativeIframeReadinessConsumption(node, context)) return;
         context.report({
           node,
+          ...(resetSites.length > 0 ? { contextNodes: resetSites } : {}),
           message:
             "This effect clears all state after a prop changes, which costs an extra render.",
         });

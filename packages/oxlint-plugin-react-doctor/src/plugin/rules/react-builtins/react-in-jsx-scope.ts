@@ -1,9 +1,52 @@
-import type { ScopeAnalysis, SymbolDescriptor } from "../../semantic/scope-analysis.js";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  hasAutomaticTypeScriptJsxPragma,
+  resolveDirectTypeScriptJsxRoot,
+} from "../../utils/resolve-direct-typescript-jsx.js";
+import type { RuleContext } from "../../utils/rule-context.js";
 import { defineRule } from "../../utils/define-rule.js";
 import type { EsTreeNodeOfType } from "../../utils/es-tree-node-of-type.js";
+import type { ScopeAnalysis, SymbolDescriptor } from "../../semantic/scope-analysis.js";
 import type { EsTreeNode } from "../../utils/es-tree-node.js";
 import { getValueImportDeclaration } from "../../utils/get-value-import-declaration.js";
+import { hasAutomaticClassicRemixJsx } from "../../utils/has-automatic-classic-remix-jsx.js";
+import { hasAutomaticElectronRendererJsx } from "../../utils/has-automatic-electron-renderer-jsx.js";
+import { hasAutomaticStockCraJsx } from "../../utils/has-automatic-stock-cra-jsx.js";
+import { hasAutomaticStockKktJsx } from "../../utils/has-automatic-stock-kkt-jsx.js";
+import { hasStockCraRawTextModule } from "../../utils/has-stock-cra-raw-text-module.js";
+import { hasAutomaticStockViteCssJsx } from "../../utils/has-automatic-stock-vite-css-jsx.js";
 import { isNodeOfType } from "../../utils/is-node-of-type.js";
+import { usesConfiguredAutomaticJsxRuntime } from "../../utils/uses-configured-automatic-jsx-runtime.js";
+import { isJsxFactoryBound } from "../../utils/is-jsx-factory-bound.js";
+import { readJsxFactoryPragmas } from "../../utils/read-jsx-factory-pragmas.js";
+import type { JsxFactoryPragmas } from "../../utils/read-jsx-factory-pragmas.js";
+
+const fileEmitsWithAutomaticTypeScriptJsx = (context: RuleContext): boolean => {
+  const filename = context.filename;
+  if (!filename?.endsWith(".tsx")) return false;
+  let source: string;
+  try {
+    source =
+      context.getSourceText?.() ??
+      context.sourceCode?.getText?.() ??
+      readFileSync(filename, "utf8");
+  } catch {
+    return false;
+  }
+  if (!hasAutomaticTypeScriptJsxPragma(source)) return false;
+
+  const compilerRoot = resolveDirectTypeScriptJsxRoot(filename);
+  if (!compilerRoot) return false;
+  const settings = context.settings?.["react-doctor"];
+  return !(
+    typeof settings === "object" &&
+    settings !== null &&
+    "rootDirectory" in settings &&
+    typeof settings.rootDirectory === "string" &&
+    resolve(settings.rootDirectory) !== compilerRoot
+  );
+};
 
 const MESSAGE =
   "`React` may be needed for classic JSX output; automatic runtimes and build-injected factories can make an application import unnecessary.";
@@ -32,6 +75,12 @@ const hasReactBinding = (node: EsTreeNode, scopes: ScopeAnalysis): boolean => {
   return false;
 };
 
+const jsxTagEvaluatesReact = (tag: EsTreeNodeOfType<"JSXOpeningElement">["name"]): boolean => {
+  let component = tag;
+  while (isNodeOfType(component, "JSXMemberExpression")) component = component.object;
+  return isNodeOfType(component, "JSXIdentifier") && component.name === "React";
+};
+
 // Port of `oxc_linter::rules::react::react_in_jsx_scope`. Only relevant
 // for the legacy classic JSX runtime; tsconfig `jsx: "react-jsx"` (or
 // Babel's automatic runtime) makes this unnecessary. Rule fires per
@@ -48,14 +97,47 @@ export const reactInJsxScope = defineRule({
   defaultEnabled: false,
   recommendation:
     "Check your JSX transform and direct `React` references before adding an import. Leave this rule disabled when your build already handles them.",
-  create: (context) => ({
-    JSXOpeningElement(node: EsTreeNodeOfType<"JSXOpeningElement">) {
-      if (hasReactBinding(node, context.scopes)) return;
-      context.report({ node: node.name, message: MESSAGE });
-    },
-    JSXFragment(node: EsTreeNodeOfType<"JSXFragment">) {
-      if (hasReactBinding(node, context.scopes)) return;
-      context.report({ node: node.openingFragment, message: MESSAGE });
-    },
-  }),
+  create: (context) => {
+    let rawTextModule: boolean | undefined;
+    const isRawTextModule = () => (rawTextModule ??= hasStockCraRawTextModule(context));
+    let automaticJsx: boolean | undefined;
+    const usesAutomaticJsx = () =>
+      (automaticJsx ??=
+        usesConfiguredAutomaticJsxRuntime(context) ||
+        fileEmitsWithAutomaticTypeScriptJsx(context) ||
+        hasAutomaticElectronRendererJsx(context) ||
+        hasAutomaticClassicRemixJsx(context) ||
+        hasAutomaticStockCraJsx(context) ||
+        hasAutomaticStockKktJsx(context) ||
+        hasAutomaticStockViteCssJsx(context));
+    let factoryPragmas: JsxFactoryPragmas | null = null;
+    return {
+      Program(node) {
+        factoryPragmas = readJsxFactoryPragmas(node, context.sourceComments ?? []);
+      },
+      JSXOpeningElement(node: EsTreeNodeOfType<"JSXOpeningElement">) {
+        if (hasReactBinding(node, context.scopes)) return;
+        if (
+          isRawTextModule() ||
+          (!jsxTagEvaluatesReact(node.name) &&
+            (usesAutomaticJsx() ||
+              (factoryPragmas && isJsxFactoryBound(node, factoryPragmas.elementFactory, context))))
+        )
+          return;
+        context.report({ node: node.name, message: MESSAGE });
+      },
+      JSXFragment(node: EsTreeNodeOfType<"JSXFragment">) {
+        if (
+          hasReactBinding(node, context.scopes) ||
+          usesAutomaticJsx() ||
+          isRawTextModule() ||
+          (factoryPragmas &&
+            isJsxFactoryBound(node, factoryPragmas.elementFactory, context) &&
+            isJsxFactoryBound(node, factoryPragmas.fragmentFactory, context))
+        )
+          return;
+        context.report({ node: node.openingFragment, message: MESSAGE });
+      },
+    };
+  },
 });

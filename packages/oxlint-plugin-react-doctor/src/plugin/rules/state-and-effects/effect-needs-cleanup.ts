@@ -1,19 +1,44 @@
+import { isAbsolute } from "node:path";
+import { readClosedFluentClassRegistrations } from "../../utils/read-closed-fluent-class-registrations.js";
+import { collectPrivateFluentEventRegistrations } from "../../utils/collect-private-fluent-event-registrations.js";
+import { isPrivateImportedPrimitiveIterable } from "../../utils/is-private-imported-primitive-iterable.js";
+import { getSingleInlineArrowExpression } from "../../utils/get-single-inline-arrow-expression.js";
 import { getFunctionExportNames } from "../../utils/get-function-export-names.js";
 import { getDirectFunctionBindingIdentifier } from "../../utils/get-direct-function-binding-identifier.js";
 import { findProgramRoot } from "../../utils/find-program-root.js";
 import { hasStockDotLottiePeerProvider } from "../../utils/has-stock-dotlottie-peer-provider.js";
 import { isDotLottieRefCallbackReceiver } from "../../utils/is-dotlottie-ref-callback-receiver.js";
 import { hasMatchingCachedBroadcastChannelReceivers } from "./utils/has-matching-cached-broadcast-channel-receivers.js";
+import { isEffectOwnedInlineTimerArrayCovered } from "./utils/is-effect-owned-inline-timer-array-covered.js";
+import { hasConfiguredReactHookOverride } from "../../utils/has-configured-react-import-override.js";
+import {
+  isClosedReactMediaEffect,
+  isPlainMediaListenerCall,
+} from "./utils/is-closed-branch-media-effect.js";
+import { hasViteDefaultCallSourceProof } from "../../utils/read-vite-default-call-source-proof.js";
 import { flattenLogicalAndChain } from "../../utils/flatten-logical-and-chain.js";
 import { areNodesInMutuallyExclusiveBranches } from "../../utils/are-nodes-in-mutually-exclusive-branches.js";
 import { getDirectConstInitializer } from "../../utils/get-direct-const-initializer.js";
 import { isProvenUnmodifiedGlobalNamespaceReference } from "../../utils/is-proven-unmodified-global-namespace-reference.js";
 import { isProvenGlobalObjectReference } from "../../utils/is-proven-global-namespace-reference.js";
-import { getResolvedStaticPropertyName } from "../../utils/get-resolved-static-property-name.js";
-import { hasClosedLocalCallableListenerRegistration } from "../../utils/has-closed-local-callable-listener-registration.js";
+import {
+  hasClosedLocalCallableListenerRegistration,
+  hasClosedPairOfSetListenerMethods,
+} from "../../utils/has-closed-local-callable-listener-registration.js";
+import { hasClosedReactSetRuntime } from "../../utils/has-closed-react-set-runtime.js";
+import { isInsideTryStatement } from "../../utils/is-inside-try-statement.js";
+import { hasAlternateReactHookProvider } from "../../utils/has-alternate-installed-react-provider.js";
 import { hasDeclaredCallableListenerRegistration } from "../../utils/has-declared-callable-listener-registration.js";
 import { hasCompleteSymbolReferences } from "../../utils/has-complete-symbol-references.js";
 import { hasOwnedDocumentListenerPair } from "../../utils/has-owned-document-listener-pair.js";
+import { hasConfiguredReactJsxOverride } from "../../utils/has-configured-react-import-override.js";
+import { getClosedClassicReactJsxReceiver } from "../../utils/get-closed-classic-react-jsx-receiver.js";
+import { hasOpenJsxRefEventReceiver } from "../../utils/has-open-jsx-ref-event-receiver.js";
+import {
+  getStockReactStateJsxDialect,
+  hasStockReactStateProvider,
+} from "../../utils/react-state-provider-snapshot.js";
+import { resolveJsxElementType } from "../../utils/resolve-jsx-element-type.js";
 import { isSymbolReadOnly } from "../../utils/is-symbol-read-only.js";
 import { isKeyedDraftTypeReference } from "../../utils/is-keyed-draft-type-reference.js";
 import { hasPossibleStaticPropertyMutationOrEscape } from "../../utils/has-static-property-write-before.js";
@@ -21,14 +46,24 @@ import { isStableLogicalReceiver } from "../../utils/is-stable-logical-receiver.
 import { hasStableLogicalDataProperty } from "../../utils/has-stable-logical-data-property.js";
 import { hasLogicalReceiverOrigin } from "../../utils/has-logical-receiver-origin.js";
 import { hasDeclaredCallableListenerResult } from "../../utils/has-declared-callable-listener-result.js";
+import { hasGlobalIdentifierWriteBefore } from "../../utils/has-global-identifier-write-before.js";
+import { hasRuntimeValueBinding } from "../../utils/has-runtime-value-binding.js";
+import { NATIVE_INTERVAL_OBSERVER_CONSTRUCTION_COUNT } from "./utils/native-interval-observer/constants.js";
+import { hasClosedExternalStoreDisposer } from "./utils/has-closed-external-store-disposer.js";
+import { resolveClosedLocalWatchMethod } from "./utils/resolve-closed-local-watch-method.js";
+import { hasReturnedMotionScrollDisposer } from "./utils/has-returned-motion-scroll-disposer.js";
+import {
+  isClosedDirectMatchMediaCall,
+  isClosedLocalMatchMediaCall,
+} from "./utils/is-closed-local-match-media-call.js";
 import { isLayerLifecycleCallback } from "../../utils/is-layer-lifecycle-callback.js";
 import { nodeDominatesNode } from "../../utils/node-dominates-node.js";
+
 import { isApiPlatformDataProvider } from "../../utils/is-api-platform-data-provider.js";
 import { getClosedGlobalTimerCall } from "../../utils/get-closed-global-timer-call.js";
 import { getNativeTimerCallee } from "../../utils/get-native-timer-callee.js";
 import type { ScopeAnalysis } from "../../semantic/scope-analysis.js";
 import { getStaticPropertyName } from "../../utils/get-static-property-name.js";
-import { isProvenGlobalNamespaceReference } from "../../utils/is-proven-global-namespace-reference.js";
 import { isTypeScriptTypePosition } from "../../utils/is-typescript-type-position.js";
 import {
   EXTERNAL_SYNC_OBSERVER_CONSTRUCTORS,
@@ -45,6 +80,8 @@ import {
   WHOLE_RECEIVER_RELEASE_ARGUMENT_COUNT,
 } from "../../constants/react.js";
 import { INERT_REF_ONE_SHOT_TIMER_MAX_DELAY_MS } from "../../constants/thresholds.js";
+import { classifyReactNativeFileTarget } from "../../utils/is-react-native-file.js";
+import { declaresDependency } from "../../utils/classify-package-platform.js";
 import { defineRule } from "../../utils/define-rule.js";
 import { doesEffectInvokeStoredDisposer } from "../../utils/does-effect-invoke-stored-disposer.js";
 import { canExecuteBeforeAsyncSuspension } from "../../utils/can-execute-before-async-suspension.js";
@@ -62,7 +99,13 @@ import { enclosingComponentOrHookName } from "../../utils/enclosing-component-or
 import { findRenderPhaseComponentOrHook } from "../../utils/find-render-phase-component-or-hook.js";
 import { findEnclosingFunction } from "../../utils/find-enclosing-function.js";
 import { findTransparentExpressionRoot } from "../../utils/find-transparent-expression-root.js";
-import { functionReturnsMatchingExpression } from "../../utils/function-returns-matching-expression.js";
+import {
+  functionReturnsMatchingExpression,
+  functionReturnsMatchingExpressionOnEveryPathAfterNode,
+} from "../../utils/function-returns-matching-expression.js";
+
+import { isPresenceProvenBeforeNode } from "../../utils/is-presence-proven-before-node.js";
+
 import { getCalleeName } from "../../utils/get-callee-name.js";
 import { getDirectUnreassignedInitializer } from "../../utils/get-direct-unreassigned-initializer.js";
 import { getDestructuredBindingPropertyName } from "../../utils/get-destructured-binding-property-name.js";
@@ -73,11 +116,16 @@ import { doNodesCoverEveryPathFromFunctionEntry } from "../../utils/do-nodes-cov
 import { getFunctionBindingSymbols } from "../../utils/get-function-binding-symbols.js";
 import { getFunctionBindingIdentifier } from "../../utils/get-function-binding-name.js";
 import { getImportDeclarationForSymbol } from "../../utils/get-import-declaration-for-symbol.js";
-import { getImportedName } from "../../utils/get-imported-name.js";
+import { getValueImportSource } from "../../utils/get-value-import-declaration.js";
+import { hasClosedReactValueImports } from "../../utils/has-closed-react-value-imports.js";
+import { hasPrivateReactDomRenderProps } from "../../utils/has-private-react-dom-render-props.js";
+import { hasQualifiedSharedWindowTimeoutReactHost } from "../../utils/has-qualified-shared-window-timeout-react-host.js";
+import { isDirectNamedReactApiCall } from "../../utils/is-direct-named-react-api-call.js";
 import { getRangeStart } from "../../utils/get-range-start.js";
-import { getRuntimeStaticDependencySource } from "../../utils/get-runtime-static-dependency-source.js";
 import { getNodeStartIndex } from "../../utils/get-node-start-index.js";
 import { getNodeEndIndex } from "../../utils/get-node-end-index.js";
+import { getResolvedStaticPropertyName } from "../../utils/get-resolved-static-property-name.js";
+import { getSingleReturnExpression } from "../../utils/get-single-return-expression.js";
 import { getStaticPropertyKeyName } from "../../utils/get-static-property-key-name.js";
 import { getSymbolTypeAnnotation } from "../../utils/get-symbol-type-annotation.js";
 import { isEventHandlerAttribute } from "../../utils/is-event-handler-attribute.js";
@@ -85,10 +133,15 @@ import { isEarlyExitStatement } from "../../utils/is-early-exit-statement.js";
 import { isAstNode } from "../../utils/is-ast-node.js";
 import { isAstDescendant } from "../../utils/is-ast-descendant.js";
 import { getProvenDomEventTargetPrototypeOwnerNames } from "../../utils/is-proven-browser-api-receiver.js";
+import { isPrimitiveLiteral } from "../../utils/is-primitive-literal.js";
 import { isReactComponentName } from "../../utils/is-react-component-name.js";
+import { isProvenGlobalNamespaceReference } from "../../utils/is-proven-global-namespace-reference.js";
 import { isReactHookName } from "../../utils/is-react-hook-name.js";
+import { isFocusEffectHookCall } from "./utils/is-focus-effect-hook-call.js";
 import { isReactHookCall } from "../../utils/is-react-hook-call.js";
 import { isReactApiCall } from "../../utils/is-react-api-call.js";
+import { parsePackageVersion } from "../../utils/parse-package-version.js";
+import { readNearestPackageManifest } from "../../utils/read-nearest-package-manifest.js";
 import { readStaticBoolean } from "../../utils/read-static-boolean.js";
 import { resolveExactLocalFunction } from "../../utils/resolve-exact-local-function.js";
 import { resolveCrossFileFunctionExportWithFilePath } from "../../utils/resolve-cross-file-function-export.js";
@@ -99,6 +152,9 @@ import {
 import { stripParenExpression } from "../../utils/strip-paren-expression.js";
 import { walkAst } from "../../utils/walk-ast.js";
 import { walkInsideStatementBlocks } from "../../utils/walk-inside-statement-blocks.js";
+import { hasConfiguredReactImportOverride } from "../../utils/has-configured-react-import-override.js";
+import { getImportedName } from "../../utils/get-imported-name.js";
+import { hasReturnedNativeDomListenerCleanup } from "./utils/has-returned-native-dom-listener-cleanup.js";
 import type { EsTreeNode } from "../../utils/es-tree-node.js";
 import type { RuleContext } from "../../utils/rule-context.js";
 import {
@@ -108,16 +164,26 @@ import {
 } from "./utils/is-subscribe-like-call-expression.js";
 import { isOwnedCesiumEventListenerPair } from "./utils/is-owned-cesium-event-listener-pair.js";
 import { doesPrivateEntriesSnapshotReleaseListener } from "./utils/does-private-entries-snapshot-release-listener.js";
+import { hasCleanedUpTimeoutListener } from "./utils/has-cleaned-up-timeout-listener.js";
+import { hasSingleLayoutOwnedMutationObserver } from "./utils/has-single-layout-owned-mutation-observer.js";
 import { resolveEventListenerCapture } from "./utils/resolve-event-listener-capture.js";
 import { hasDisposedMapboxLoadListener } from "./utils/has-disposed-mapbox-load-listener.js";
+import { hasReturnedOwnedHistoryListener } from "./utils/has-returned-owned-history-listener.js";
+import { isEventOwnedFileReaderListener } from "./utils/is-event-owned-file-reader-listener.js";
+import { isStockFormWatchSelector } from "./utils/is-stock-form-watch-selector.js";
+import { isClosedPrimitiveSubscriptionCall } from "./utils/is-closed-primitive-subscription-call.js";
 import { isSubscriptionPromise } from "./utils/is-subscription-promise.js";
+import { resolveRenderWrittenTimerCleanupCallback } from "./utils/resolve-render-written-timer-cleanup-callback.js";
 import { isFunctionLike } from "../../utils/is-function-like.js";
 import { HTML_TAGS } from "../../constants/html-tags.js";
 import { isNodeOfType } from "../../utils/is-node-of-type.js";
 import { isPrivateCoordinateSubtractionCall } from "./utils/is-private-coordinate-subtraction-call.js";
 import { isNodeReachableWithinFunction } from "../../utils/is-node-reachable-within-function.js";
+import { isNodeFollowedBySynchronousRelease } from "../../utils/is-node-followed-by-synchronous-release.js";
+import { isNativeTimerCleanupUnmodified } from "../../utils/is-native-timer-cleanup-unmodified.js";
 import { isProvenNonThrowingBuiltInCall } from "../../utils/is-proven-non-throwing-built-in-call.js";
 import { resolveImportedApiReference } from "../../utils/resolve-imported-api-reference.js";
+import { resolveModulePath } from "../../utils/resolve-module-path.js";
 import { resolveReactUseStatePair } from "../../utils/resolve-react-use-state-pair.js";
 import {
   isSynchronousIteratorCallback,
@@ -143,6 +209,7 @@ const DOM_LISTENER_RUNTIME_GLOBALS = new Set([
   "HTMLDocument",
   "Node",
   "Function",
+  "eval",
   "require",
   "module",
   "exports",
@@ -161,6 +228,20 @@ const NON_CALLABLE_ADD_LISTENER_CONSTRUCTOR_MODULE_NAMES: ReadonlySet<string> = 
   "react-native",
 ]);
 const REPLAYABLE_ITERATOR_COLLECTION_CACHE = new WeakMap<RuleContext, Map<number, string | null>>();
+const CLEANUP_REGISTRY_PROTOTYPE_ACCESS_BY_PROGRAM = new WeakMap<EsTreeNode, boolean>();
+const PROTOTYPE_ACCESS_NAMES = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+  "getPrototypeOf",
+  "setPrototypeOf",
+  "getOwnPropertyDescriptor",
+  "getOwnPropertyDescriptors",
+  "__lookupGetter__",
+  "__lookupSetter__",
+  "__defineGetter__",
+  "__defineSetter__",
+]);
 const REPLAY_ENTRY_DROPPING_ARRAY_METHOD_NAMES: ReadonlySet<string> = new Set([
   "pop",
   "shift",
@@ -241,7 +322,9 @@ interface RetainedFunctionLeakOptions {
   allowReturnedTimerEscape?: boolean;
   includeOneShotTimers?: boolean;
   isEffectInvoked?: boolean;
+  ownsReturnedPairedListenerCleanup?: () => boolean;
   requireCallableReturnedResource?: boolean;
+  listenerInvocations?: ReadonlyArray<EffectRetainedInvocation>;
 }
 
 interface ReactRefEffectUsage {
@@ -295,29 +378,13 @@ const RESOURCE_NOUN_BY_KIND = {
   socket: "connection",
 } as const;
 
-const isFocusEffectHookCall = (
+const getCleanupEffectCallback = (
   call: EsTreeNodeOfType<"CallExpression">,
   context: RuleContext,
-): boolean => {
-  const reference = resolveImportedApiReference(call.callee, context.scopes);
-  return (
-    reference?.importedName === "useFocusEffect" &&
-    (reference.source === "expo-router" || reference.source === "@react-navigation/native")
-  );
-};
-
-const getCleanupEffectCallback = (call: EsTreeNode, context: RuleContext): EsTreeNode | null => {
-  if (!isNodeOfType(call, "CallExpression") || !isFocusEffectHookCall(call, context)) {
-    return getEffectCallback(call);
-  }
-  const callback = resolveStableValue(call.arguments[0], context);
-  if (
-    isNodeOfType(callback, "CallExpression") &&
-    isReactApiCall(callback, "useCallback", context.scopes)
-  ) {
-    return getEffectCallback(callback, context.scopes);
-  }
-  return getEffectCallback(call, context.scopes);
+): EsTreeNode | null => {
+  if (!isFocusEffectHookCall(call, context.scopes)) return getEffectCallback(call);
+  const callback = call.arguments[0];
+  return callback && isAstNode(callback) ? resolveMemoizedLocalFunction(callback, context) : null;
 };
 
 const isExclusivelyFocusEffectCallback = (callback: EsTreeNode, context: RuleContext): boolean => {
@@ -327,7 +394,7 @@ const isExclusivelyFocusEffectCallback = (callback: EsTreeNode, context: RuleCon
     return Boolean(
       isNodeOfType(parent, "CallExpression") &&
       parent.arguments[0] === expressionRoot &&
-      isFocusEffectHookCall(parent, context) &&
+      isFocusEffectHookCall(parent, context.scopes) &&
       getCleanupEffectCallback(parent, context) === callback,
     );
   };
@@ -353,7 +420,12 @@ const isCleanupEffectHookCall = (
   call: EsTreeNodeOfType<"CallExpression">,
   context: RuleContext,
 ): boolean => {
-  if (isReactHookCall(call, CLEANUP_EFFECT_HOOK_NAMES, context.scopes)) return true;
+  if (
+    isReactHookCall(call, CLEANUP_EFFECT_HOOK_NAMES, context.scopes) ||
+    isFocusEffectHookCall(call, context.scopes)
+  ) {
+    return true;
+  }
   const callee = stripParenExpression(call.callee);
   return Boolean(
     isNodeOfType(callee, "Identifier") &&
@@ -1456,8 +1528,11 @@ const isKnownCallableSubscriptionResult = (
   if (callee.property.name === "addEventListener") {
     return usage.node.arguments.length === 1 && isKnownNetInfoReceiver(callee.object, context);
   }
+  if (callee.property.name !== "addListener") return false;
+  if (usage.node.arguments.length === 1) {
+    return includeLocalContracts && hasClosedLocalCallableListenerRegistration(usage.node, context);
+  }
   return (
-    callee.property.name === "addListener" &&
     usage.node.arguments.length >= 2 &&
     (isKnownReactNavigationReceiver(callee.object, context) ||
       (includeLocalContracts &&
@@ -1624,7 +1699,7 @@ const isProvenMediaQueryListExpression = (
       resolveNamedAliases: true,
     })
   ) {
-    return false;
+    return isClosedLocalMatchMediaCall(unwrappedExpression, context.scopes);
   }
   const factory = getEffectCallback(unwrappedExpression, context.scopes);
   return Boolean(
@@ -1786,7 +1861,7 @@ const collectEffectOwnedResourceCallbackFunctions = (
         if (promiseCallback && isAstNode(promiseCallback)) {
           callbackArgument = promiseCallback;
         }
-        const registrationVerbName = getPotentialSubscriptionMethod(child, context);
+        const registrationVerbName = getPotentialSubscriptionMethod(child, context, callback);
         if (registrationVerbName !== null) {
           const registrationDetails = getCallRegistrationDetails(child, context);
           callbackArgument = getSubscribeUsageCallbackArgument({
@@ -1809,9 +1884,14 @@ const collectEffectOwnedResourceCallbackFunctions = (
   return ownedFunctions;
 };
 
-const getPotentialSubscriptionMethod = (node: EsTreeNode, context: RuleContext): string | null => {
+const getPotentialSubscriptionMethod = (
+  node: EsTreeNode,
+  context: RuleContext,
+  callback?: EsTreeNode,
+): string | null => {
   const method = getSubscribeOrObserveMethodName(node);
-  return method === "sub" && isPrivateCoordinateSubtractionCall(node, context) ? null : method;
+  if (method === "sub" && isPrivateCoordinateSubtractionCall(node, context)) return null;
+  return method === "watch" && isStockFormWatchSelector(node, context, callback) ? null : method;
 };
 
 const findSubscribeLikeUsages = (
@@ -1831,11 +1911,24 @@ const findSubscribeLikeUsages = (
     }
   }
   const effectInvokedFunctions = collectEffectOwnedResourceCallbackFunctions(callback, context);
+  const returnedCall = isNodeOfType(cleanupArgument, "CallExpression") ? cleanupArgument : null;
 
   walkAst(callback, (child: EsTreeNode) => {
     if (child !== callback && isFunctionLike(child)) {
       if (child === cleanupArgument) return false;
       if (!effectInvokedFunctions.has(child) && !isSynchronousIteratorCallback(child)) return false;
+      if (
+        child.generator &&
+        returnedCall &&
+        resolveExactLocalFunction(returnedCall.callee, context.scopes) === child &&
+        isExclusivelyFocusEffectCallback(callback, context) &&
+        getFunctionBindingSymbols(child, context.scopes).every(
+          (symbol) =>
+            hasCompleteSymbolReferences(symbol, context.scopes.rootScope.node, context.scopes) &&
+            symbol.references.every((reference) => reference.identifier === returnedCall.callee),
+        )
+      )
+        return false;
     }
 
     if (isSocketConstruction(child)) {
@@ -1875,7 +1968,7 @@ const findSubscribeLikeUsages = (
       return;
     }
 
-    const subscribeOrObserveMethodName = getPotentialSubscriptionMethod(child, context);
+    const subscribeOrObserveMethodName = getPotentialSubscriptionMethod(child, context, callback);
     if (subscribeOrObserveMethodName !== null) {
       const registrationDetails = getCallRegistrationDetails(child, context);
       usages.push({
@@ -2449,6 +2542,108 @@ const resolveReplayableIteratorCollectionKey = (
   return collectionKey;
 };
 
+const resolveClosedDefaultEventList = (
+  symbol: SymbolDescriptor,
+  context: RuleContext,
+): EsTreeNodeOfType<"Identifier"> | null => {
+  const parameter = symbol.bindingIdentifier.parent;
+  if (
+    symbol.kind !== "parameter" ||
+    !isNodeOfType(parameter, "AssignmentPattern") ||
+    parameter.left !== symbol.bindingIdentifier ||
+    !isNodeOfType(parameter.right, "Identifier")
+  ) {
+    return null;
+  }
+  const owner = parameter.parent;
+  const program = context.scopes.rootScope.node;
+  if (
+    !isFunctionLike(owner) ||
+    !isNodeOfType(program, "Program") ||
+    program.sourceType !== "module"
+  ) {
+    return null;
+  }
+  const parameterIndex = owner.params.findIndex(
+    (candidate) => isNodeOfType(candidate, "AssignmentPattern") && candidate === parameter,
+  );
+  const exported = getFunctionExportNames(program, owner).length > 0;
+  const selectedSourceRoute =
+    exported &&
+    isNodeOfType(owner, "FunctionDeclaration") &&
+    parameterIndex >= 0 &&
+    hasViteDefaultCallSourceProof(context, owner, parameterIndex);
+  if (exported && !selectedSourceRoute) return null;
+  const [binding, ...otherBindings] = getFunctionBindingSymbols(owner, context.scopes);
+  const selfBinding =
+    binding &&
+    context.scopes
+      .ownScopeFor(owner)
+      ?.symbols.find((candidate) => candidate.bindingIdentifier === binding.bindingIdentifier);
+  if (
+    parameterIndex < 0 ||
+    !binding ||
+    otherBindings.length > 0 ||
+    (selfBinding !== undefined && selfBinding.references.length > 0) ||
+    !["function", "const"].includes(binding.kind) ||
+    (!selectedSourceRoute && binding.references.length === 0) ||
+    !hasCompleteSymbolReferences(binding, program, context.scopes) ||
+    !hasCompleteSymbolReferences(symbol, program, context.scopes) ||
+    !binding.references.every((reference) => {
+      const identifier = findTransparentExpressionRoot(reference.identifier);
+      const call = identifier.parent;
+      return (
+        reference.flag === "read" &&
+        isNodeOfType(call, "CallExpression") &&
+        call.callee === identifier &&
+        call.arguments.length <= parameterIndex &&
+        !call.arguments.some((argument) => isNodeOfType(argument, "SpreadElement"))
+      );
+    })
+  ) {
+    return null;
+  }
+  const initial = parameter.right;
+  const source = context.scopes.symbolFor(initial);
+  if (
+    !source ||
+    !isPrivatePlainConstIdentifier(initial, context) ||
+    !hasCompleteSymbolReferences(source, program, context.scopes) ||
+    source.references.length !== 1 ||
+    source.references[0]?.identifier !== initial ||
+    !symbol.references.every((reference) => {
+      if (reference.flag !== "read") return false;
+      const read = findTransparentExpressionRoot(reference.identifier);
+      const parent = read.parent;
+      if (isNodeOfType(parent, "ForOfStatement") && parent.right === read) return true;
+      const hook = parent?.parent;
+      return (
+        isNodeOfType(parent, "ArrayExpression") &&
+        isNodeOfType(hook, "CallExpression") &&
+        hook.arguments[1] === parent &&
+        isReactApiCall(hook, "useEffect", context.scopes, {
+          resolveNamedAliases: true,
+          allowUnboundBareCalls: selectedSourceRoute,
+        })
+      );
+    })
+  ) {
+    return null;
+  }
+  let hasUnmodeledEvaluation = false;
+  walkAst(program, (node) => {
+    if (hasUnmodeledEvaluation) return false;
+    if (
+      isNodeOfType(node, "WithStatement") ||
+      (isNodeOfType(node, "Identifier") && node.name === "eval")
+    ) {
+      hasUnmodeledEvaluation = true;
+      return false;
+    }
+  });
+  return hasUnmodeledEvaluation ? null : initial;
+};
+
 const resolvePrimitiveReplayableIteratorCollectionKey = (
   expression: EsTreeNode | null | undefined,
   context: RuleContext,
@@ -2456,15 +2651,33 @@ const resolvePrimitiveReplayableIteratorCollectionKey = (
 ): string | null => {
   if (!expression) return null;
   const unwrappedExpression = stripParenExpression(expression);
-  if (
-    !isNodeOfType(unwrappedExpression, "Identifier") ||
-    !isPrivatePlainConstIdentifier(unwrappedExpression, context)
-  ) {
-    return null;
-  }
+  if (!isNodeOfType(unwrappedExpression, "Identifier")) return null;
   const symbol = context.scopes.symbolFor(unwrappedExpression);
   if (!symbol || visitedSymbolIds.has(symbol.id)) return null;
+  if (symbol.kind === "import") {
+    return isPrivateImportedPrimitiveIterable(unwrappedExpression, context)
+      ? `symbol:${symbol.id}`
+      : null;
+  }
+  if (!isPrivatePlainConstIdentifier(unwrappedExpression, context)) return null;
   visitedSymbolIds.add(symbol.id);
+  if (symbol.kind === "parameter") {
+    const selectedDefault = resolveClosedDefaultEventList(symbol, context);
+    if (!selectedDefault) return null;
+    const selectedSymbol = context.scopes.symbolFor(selectedDefault);
+    const originalInitializer = selectedSymbol?.initializer;
+    if (
+      !selectedSymbol ||
+      !isNodeOfType(originalInitializer, "ArrayExpression") ||
+      !originalInitializer.elements.every(
+        (element) => isNodeOfType(element, "Literal") && typeof element.value === "string",
+      )
+    ) {
+      return null;
+    }
+    return `symbol:${selectedSymbol.id}`;
+  }
+  if (!isPrivatePlainConstIdentifier(unwrappedExpression, context)) return null;
   const initializer = symbol.initializer ? stripParenExpression(symbol.initializer) : null;
   const isPrimitiveArrayCollection = (collection: EsTreeNode | null): boolean => {
     if (!collection) return false;
@@ -3887,11 +4100,32 @@ const doesCleanupFunctionReleaseUsage = (
     }
     if (!isNodeOfType(cleanupCall, "CallExpression")) return;
     const stableHelperValue = resolveStableValue(cleanupCall.callee, context);
-    const helperFunction = isNodeOfType(stableHelperValue, "Identifier")
+    const stableHelperFunction = isNodeOfType(stableHelperValue, "Identifier")
       ? resolveSingleAssignedCleanupFunction(stableHelperValue, usage, context)
       : stableHelperValue
-        ? resolveRefOwnedCleanupFunction(stableHelperValue, context)
+        ? resolveMemoizedLocalFunction(stableHelperValue, context)
         : null;
+    const timerCallbackFromRef =
+      !stableHelperFunction &&
+      usage.kind === "timer" &&
+      !cleanupFunction.async &&
+      !cleanupFunction.generator &&
+      isNodeOfType(cleanupFunction.parent, "ReturnStatement") &&
+      findEnclosingFunction(cleanupFunction) === findEnclosingFunction(usage.node) &&
+      (cleanupFunction.body === cleanupCall ||
+        (isNodeOfType(cleanupCall.parent, "ExpressionStatement") &&
+          isNodeOfType(cleanupFunction.body, "BlockStatement") &&
+          cleanupFunction.body.body.length === 1 &&
+          cleanupFunction.body.body[0] === cleanupCall.parent))
+        ? resolveRenderWrittenTimerCleanupCallback(
+            cleanupCall,
+            cleanupFunction.parent,
+            usage.node,
+            context,
+            (release) => doesReleaseCallMatchUsage(release, usage, context),
+          )
+        : null;
+    const helperFunction = stableHelperFunction ?? timerCallbackFromRef;
     const helperParameterSubstitutions =
       helperFunction && isFunctionLike(helperFunction)
         ? resolveCleanupHelperParameterSubstitutions(
@@ -3913,7 +4147,7 @@ const doesCleanupFunctionReleaseUsage = (
         context,
         new Set(visitedFunctions),
         helperParameterSubstitutions,
-        requireExhaustivePaths,
+        requireExhaustivePaths || timerCallbackFromRef !== null,
       )
     ) {
       const handleGuard =
@@ -4031,17 +4265,14 @@ const callbackReturnsCleanupForUsage = (
   context: RuleContext,
   isReactRefCallback = false,
 ): boolean => {
-  if (
-    !isNodeOfType(callback, "ArrowFunctionExpression") &&
-    !isNodeOfType(callback, "FunctionExpression")
-  ) {
+  if (!isFunctionLike(callback)) {
     return false;
   }
   if (callback.async) return false;
   const doesReturnedValueReleaseUsage = (returnedValue: EsTreeNode): boolean => {
     if (doesBoundCleanupReleaseUsage(returnedValue, usage, context)) return true;
     const stableCleanupValue = resolveStableValue(returnedValue, context);
-    const cleanupFunction = resolveRefOwnedCleanupFunction(returnedValue, context);
+    const cleanupFunction = resolveMemoizedLocalFunction(returnedValue, context);
     if (stableCleanupValue && doesBoundCleanupReleaseUsage(stableCleanupValue, usage, context)) {
       return true;
     }
@@ -4550,11 +4781,7 @@ const hasRerunReleaseBeforeUsage = (
   context: RuleContext,
   allowUnreleasedPathsWithoutUsage = false,
 ): boolean => {
-  if (
-    (!isNodeOfType(callback, "ArrowFunctionExpression") &&
-      !isNodeOfType(callback, "FunctionExpression")) ||
-    !isNodeOfType(callback.body, "BlockStatement")
-  ) {
+  if (!isFunctionLike(callback) || !isNodeOfType(callback.body, "BlockStatement")) {
     return false;
   }
   const functionCfg = context.cfg.cfgFor(callback);
@@ -4579,7 +4806,7 @@ const hasRerunReleaseBeforeUsage = (
       matchingReleaseAnchors.push(handleGuard ?? child);
       return;
     }
-    const helperFunction = resolveRefOwnedCleanupFunction(child.callee, context);
+    const helperFunction = resolveMemoizedLocalFunction(child.callee, context);
     const helperParameterSubstitutions =
       helperFunction && isFunctionLike(helperFunction)
         ? resolveCleanupHelperParameterSubstitutions(helperFunction, child, context, new Map())
@@ -4633,7 +4860,7 @@ const hasStableUnmountCleanupForUsage = (
       return;
     }
     if (!isCleanupEffectHookCall(child, context)) return;
-    const cleanupCallback = getEffectCallback(child);
+    const cleanupCallback = getCleanupEffectCallback(child, context);
     if (
       cleanupCallback &&
       cleanupCallback !== callback &&
@@ -5685,7 +5912,7 @@ const doesNodeOrCalledHelperReleaseUsage = (
   const stableHelperValue = resolveStableValue(callNode.callee, context);
   const helperFunction = isFunctionLike(stableHelperValue)
     ? stableHelperValue
-    : resolveRefOwnedCleanupFunction(callNode.callee, context);
+    : resolveMemoizedLocalFunction(callNode.callee, context);
   const parameterSubstitutions =
     helperFunction && isFunctionLike(helperFunction)
       ? resolveCleanupHelperParameterSubstitutions(helperFunction, callNode, context, new Map())
@@ -6334,6 +6561,314 @@ const isSelfReschedulingOneShotTimer = (
   return selfSchedulingUsages.length === 1 && selfSchedulingUsages[0] === usage;
 };
 
+const readDirectCallStatement = (statement: EsTreeNode | undefined) => {
+  if (!isNodeOfType(statement, "ExpressionStatement")) return null;
+  const expression = stripParenExpression(statement.expression);
+  return isNodeOfType(expression, "CallExpression") && !expression.optional ? expression : null;
+};
+
+const isExactGlobalTimerCall = (
+  call: EsTreeNode,
+  name: string,
+  context: RuleContext,
+): call is EsTreeNodeOfType<"CallExpression"> =>
+  isNodeOfType(call, "CallExpression") &&
+  !call.optional &&
+  isNodeOfType(call.callee, "Identifier") &&
+  call.callee.name === name &&
+  context.scopes.isGlobalReference(call.callee);
+
+const readPrivateTimeoutClear = (
+  statement: EsTreeNode | undefined,
+  storage: SymbolDescriptor,
+  context: RuleContext,
+) => {
+  const call = readDirectCallStatement(statement);
+  if (!call || !isExactGlobalTimerCall(call, "clearTimeout", context)) return null;
+  const [handle, ...otherArguments] = call.arguments;
+  return !otherArguments.length &&
+    isNodeOfType(handle, "Identifier") &&
+    context.scopes.symbolFor(handle) === storage
+    ? { call, handle }
+    : null;
+};
+
+const readWindowListenerStatement = (
+  statement: EsTreeNode | undefined,
+  method: "addEventListener" | "removeEventListener",
+  context: RuleContext,
+) => {
+  const call = readDirectCallStatement(statement);
+  if (!call) return null;
+  const [name, handler, ...additional] = call.arguments;
+  const member = call.callee;
+  if (
+    additional.length ||
+    !isNodeOfType(name, "Literal") ||
+    typeof name.value !== "string" ||
+    !isNodeOfType(handler, "Identifier") ||
+    !isNodeOfType(member, "MemberExpression") ||
+    member.computed ||
+    member.optional ||
+    !isNodeOfType(member.property, "Identifier") ||
+    member.property.name !== method ||
+    !isNodeOfType(member.object, "Identifier") ||
+    member.object.name !== "window" ||
+    !context.scopes.isGlobalReference(member.object) ||
+    !isProvenUnmodifiedGlobalNamespaceReference(member.object, null, context.scopes, method, true)
+  ) {
+    return null;
+  }
+  return { call, name: name.value, handler, window: member.object };
+};
+
+const isTerminalBooleanReactStateNotification = (
+  statement: EsTreeNode,
+  effect: EsTreeNode,
+  context: RuleContext,
+): boolean => {
+  const terminal = readDirectCallStatement(statement);
+  if (!terminal || !isNodeOfType(terminal.callee, "Identifier")) return false;
+  const [value] = terminal.arguments;
+  if (
+    terminal.arguments.length !== 1 ||
+    !isNodeOfType(value, "Literal") ||
+    typeof value.value !== "boolean"
+  ) {
+    return false;
+  }
+  const pair = resolveReactUseStatePair(terminal.callee, context.scopes);
+  const init = pair?.declarator.init;
+  const component = findEnclosingFunction(effect);
+  if (
+    !pair ||
+    !component ||
+    !isFunctionLike(component) ||
+    findEnclosingFunction(pair.declarator) !== component ||
+    !isNodeOfType(pair.declarator.parent, "VariableDeclaration") ||
+    pair.declarator.parent.kind !== "const" ||
+    pair.declarator.parent.parent !== component.body ||
+    pair.declarator.range[1] >= effect.range[0] ||
+    context.scopes.symbolFor(terminal.callee) !== pair.setterSymbol ||
+    !isSymbolReadOnly(pair.setterSymbol) ||
+    pair.setterSymbol.references.length !== 1 ||
+    !hasCompleteSymbolReferences(
+      pair.setterSymbol,
+      context.scopes.rootScope.node,
+      context.scopes,
+    ) ||
+    !isNodeOfType(init, "CallExpression") ||
+    init.optional ||
+    !isNodeOfType(init.callee, "Identifier") ||
+    !isNodeOfType(context.scopes.symbolFor(init.callee)?.declarationNode, "ImportSpecifier")
+  ) {
+    return false;
+  }
+  const imported = resolveImportedApiReference(init.callee, context.scopes);
+  return imported?.source === "react" && imported.importedName === "useState";
+};
+
+const hasQualifiedTerminalReactNotificationHost = (
+  effect: EsTreeNode,
+  context: RuleContext,
+): boolean => {
+  const component = findEnclosingFunction(effect);
+  return Boolean(
+    component &&
+    hasPrivateReactDomRenderProps(component, context.scopes) &&
+    hasClosedReactValueImports(context.scopes, true) &&
+    hasQualifiedSharedWindowTimeoutReactHost(context.filename),
+  );
+};
+
+const readClosedTimeoutReplacement = (
+  declaration: EsTreeNode,
+  storage: SymbolDescriptor,
+  effect: EsTreeNode,
+  context: RuleContext,
+) => {
+  if (!isNodeOfType(declaration, "VariableDeclaration") || declaration.kind !== "const")
+    return null;
+  const [binding, ...otherBindings] = declaration.declarations;
+  if (otherBindings.length || !binding || !isNodeOfType(binding.id, "Identifier")) return null;
+  const symbol = context.scopes.symbolFor(binding.id);
+  const handler = binding.init;
+  if (
+    !symbol ||
+    !isSymbolReadOnly(symbol) ||
+    !hasCompleteSymbolReferences(symbol, context.scopes.rootScope.node, context.scopes) ||
+    !isNodeOfType(handler, "ArrowFunctionExpression") ||
+    handler.async ||
+    handler.params.length ||
+    !isNodeOfType(handler.body, "BlockStatement")
+  ) {
+    return null;
+  }
+  const [clear, replace, terminal, ...otherStatements] = handler.body.body;
+  const released = readPrivateTimeoutClear(clear, storage, context);
+  if (
+    !released ||
+    otherStatements.length ||
+    !isNodeOfType(replace, "ExpressionStatement") ||
+    (terminal && !isTerminalBooleanReactStateNotification(terminal, effect, context))
+  ) {
+    return null;
+  }
+  const assignment = stripParenExpression(replace.expression);
+  if (
+    !isNodeOfType(assignment, "AssignmentExpression") ||
+    assignment.operator !== "=" ||
+    !isNodeOfType(assignment.left, "Identifier") ||
+    context.scopes.symbolFor(assignment.left) !== storage ||
+    !isExactGlobalTimerCall(assignment.right, "setTimeout", context)
+  ) {
+    return null;
+  }
+  const [timerCallback, delay, ...otherArguments] = assignment.right.arguments;
+  if (
+    otherArguments.length ||
+    !isNodeOfType(timerCallback, "ArrowFunctionExpression") ||
+    !isNodeOfType(delay, "Literal") ||
+    typeof delay.value !== "number" ||
+    !Number.isFinite(delay.value)
+  ) {
+    return null;
+  }
+  return { symbol, scheduled: assignment.right, assigned: assignment.left, released, terminal };
+};
+
+const hasClosedSharedWindowTimeoutCleanup = (
+  effect: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  storage: SymbolDescriptor,
+  cleanupReturns: ReadonlyArray<EsTreeNode>,
+  allUsages: ReadonlyArray<SubscribeLikeUsage>,
+  context: RuleContext,
+): boolean => {
+  const hook = effect.parent;
+  if (
+    storage.kind !== "let" ||
+    storage.initializer ||
+    !hasCompleteSymbolReferences(storage, context.scopes.rootScope.node, context.scopes) ||
+    !isNodeOfType(effect, "ArrowFunctionExpression") ||
+    effect.async ||
+    effect.params.length ||
+    !isNodeOfType(effect.body, "BlockStatement") ||
+    !isNodeOfType(hook, "CallExpression") ||
+    hook.optional ||
+    hook.arguments[0] !== effect ||
+    !isNodeOfType(hook.callee, "Identifier") ||
+    context.scopes.symbolFor(hook.callee)?.kind !== "import"
+  ) {
+    return false;
+  }
+  const imported = resolveImportedApiReference(hook.callee, context.scopes);
+  if (
+    imported?.source !== "react" ||
+    imported.importedName !== "useEffect" ||
+    !context.filename ||
+    !isAbsolute(context.filename) ||
+    hasConfiguredReactHookOverride(context.filename)
+  ) {
+    return false;
+  }
+
+  const [local, first, second, listenFirst, listenSecond, returned, ...extra] = effect.body.body;
+  if (
+    extra.length ||
+    !isNodeOfType(local, "VariableDeclaration") ||
+    local.declarations.length !== 1 ||
+    local.declarations[0] !== storage.declarationNode ||
+    !first ||
+    !second ||
+    !isNodeOfType(returned, "ReturnStatement") ||
+    cleanupReturns.length !== 1 ||
+    cleanupReturns[0] !== returned ||
+    !isNodeOfType(returned.argument, "ArrowFunctionExpression") ||
+    returned.argument.async ||
+    returned.argument.params.length ||
+    !isNodeOfType(returned.argument.body, "BlockStatement")
+  ) {
+    return false;
+  }
+  const [clear, removeFirst, removeSecond, ...cleanupExtra] = returned.argument.body.body;
+  const released = readPrivateTimeoutClear(clear, storage, context);
+  if (!released || cleanupExtra.length) return false;
+  const expectedRefs = new Set<EsTreeNode>([released.handle]);
+  const expectedGlobals = new Set<EsTreeNode>([released.call.callee]);
+  let containsUsage = false;
+  let containsTerminalStateNotification = false;
+  for (const [declaration, registration, removal] of [
+    [first, listenFirst, removeFirst],
+    [second, listenSecond, removeSecond],
+  ] as const) {
+    const handler = readClosedTimeoutReplacement(declaration, storage, effect, context);
+    const register = readWindowListenerStatement(registration, "addEventListener", context);
+    const unregister = readWindowListenerStatement(removal, "removeEventListener", context);
+    if (
+      !handler ||
+      !register ||
+      !unregister ||
+      register.name !== unregister.name ||
+      context.scopes.symbolFor(register.handler) !== handler.symbol ||
+      context.scopes.symbolFor(unregister.handler) !== handler.symbol ||
+      handler.symbol.references.length !== 2 ||
+      !handler.symbol.references.every(
+        ({ identifier }) => identifier === register.handler || identifier === unregister.handler,
+      ) ||
+      !["setTimeout", "clearTimeout"].every((name) =>
+        isProvenUnmodifiedGlobalNamespaceReference(
+          register.window,
+          null,
+          context.scopes,
+          name,
+          true,
+        ),
+      )
+    ) {
+      return false;
+    }
+    expectedRefs.add(handler.assigned);
+    expectedRefs.add(handler.released.handle);
+    expectedGlobals.add(handler.released.call.callee);
+    expectedGlobals.add(handler.scheduled.callee);
+    expectedGlobals.add(register.window);
+    expectedGlobals.add(unregister.window);
+    const listenerUsage = allUsages.find((entry) => entry.node === register.call);
+    if (
+      !listenerUsage ||
+      listenerUsage.kind !== "subscribe" ||
+      !doesCleanupOwnUsageAfterRegistration(effect, listenerUsage, cleanupReturns, context)
+    ) {
+      return false;
+    }
+    containsUsage ||= handler.scheduled === usage.node;
+    containsTerminalStateNotification ||= Boolean(handler.terminal);
+  }
+  if (
+    !containsUsage ||
+    (containsTerminalStateNotification
+      ? !hasQualifiedTerminalReactNotificationHost(effect, context)
+      : !hasClosedReactValueImports(context.scopes)) ||
+    storage.references.length !== expectedRefs.size ||
+    !storage.references.every(({ identifier }) => expectedRefs.has(identifier))
+  ) {
+    return false;
+  }
+
+  let closed = true;
+  walkAst(context.scopes.rootScope.node, (node) => {
+    if (!closed || isKeyedDraftTypeReference(node)) return false;
+    closed = !(
+      isNodeOfType(node, "ThisExpression") ||
+      (isNodeOfType(node, "Identifier") &&
+        context.scopes.isGlobalReference(node) &&
+        !expectedGlobals.has(node))
+    );
+  });
+  return closed;
+};
+
 const hasEffectOwnedNestedTimerCleanup = (
   callback: EsTreeNode,
   usage: SubscribeLikeUsage,
@@ -6372,6 +6907,14 @@ const hasEffectOwnedNestedTimerCleanup = (
       usage,
       handleStorageSymbol,
       usageAssignment,
+      allUsages,
+      context,
+    ) &&
+    !hasClosedSharedWindowTimeoutCleanup(
+      callback,
+      usage,
+      handleStorageSymbol,
+      cleanupReturns,
       allUsages,
       context,
     )
@@ -6888,6 +7431,115 @@ const hasGuardedDeferredCleanup = (
   );
 };
 
+const readSynchronousSingleCleanupCall = (
+  functionNode: EsTreeNode,
+): EsTreeNodeOfType<"CallExpression"> | null => {
+  if (!isFunctionLike(functionNode) || functionNode.async || functionNode.generator) return null;
+  const [statement] = isNodeOfType(functionNode.body, "BlockStatement")
+    ? functionNode.body.body
+    : [];
+  const expression =
+    isNodeOfType(functionNode.body, "BlockStatement") &&
+    functionNode.body.body.length === 1 &&
+    isNodeOfType(statement, "ExpressionStatement")
+      ? statement.expression
+      : getSingleReturnExpression(functionNode);
+  const call = expression ? stripParenExpression(expression) : null;
+  return isNodeOfType(call, "CallExpression") && !call.optional ? call : null;
+};
+
+const hasUncertainCleanupRegistryMethods = (context: RuleContext): boolean => {
+  const program = context.scopes.rootScope.node;
+  const cached = CLEANUP_REGISTRY_PROTOTYPE_ACCESS_BY_PROGRAM.get(program);
+  if (cached !== undefined) return cached;
+  let hasUncertainMethods = false;
+  walkAst(program, (node) => {
+    if (hasUncertainMethods) return false;
+    if (
+      isNodeOfType(node, "MemberExpression") ||
+      (isNodeOfType(node, "Property") && isNodeOfType(node.parent, "ObjectPattern"))
+    ) {
+      const name = getResolvedStaticPropertyName(node, context.scopes, {
+        allowConstNumericLiteral: true,
+        stringifyNonStringLiterals: true,
+      });
+      hasUncertainMethods = name === null || PROTOTYPE_ACCESS_NAMES.has(name);
+    }
+    hasUncertainMethods ||= isProvenGlobalNamespaceReference(node, "Reflect", context.scopes);
+    if (isNodeOfType(node, "Identifier") && (node.name === "eval" || node.name === "Function")) {
+      hasUncertainMethods ||= context.scopes.isGlobalReference(node);
+    }
+  });
+  CLEANUP_REGISTRY_PROTOTYPE_ACCESS_BY_PROGRAM.set(program, hasUncertainMethods);
+  return hasUncertainMethods;
+};
+
+const resolveForwardedCleanupRegistry = (
+  cleanupFunction: EsTreeNode,
+  effectBody: EsTreeNode,
+  cleanupReturn: EsTreeNode,
+  context: RuleContext,
+): SymbolDescriptor | null => {
+  let replayFunction = cleanupFunction;
+  const visited = new Set<EsTreeNode>();
+  for (;;) {
+    if (
+      !isFunctionLike(replayFunction) ||
+      replayFunction.params.length !== 0 ||
+      visited.has(replayFunction)
+    ) {
+      return null;
+    }
+    visited.add(replayFunction);
+    const replayCall = readSynchronousSingleCleanupCall(replayFunction);
+    if (!replayCall) return null;
+    const replayCallee = stripParenExpression(replayCall.callee);
+    if (!isNodeOfType(replayCallee, "Identifier")) {
+      if (
+        replayFunction === cleanupFunction ||
+        !isNodeOfType(replayCallee, "MemberExpression") ||
+        replayCallee.optional ||
+        getStaticPropertyKeyName(replayCallee) !== "forEach" ||
+        replayCall.arguments.length !== 1
+      ) {
+        return null;
+      }
+      const [callback] = replayCall.arguments;
+      if (!isFunctionLike(callback) || callback.params.length !== 1) return null;
+      const [disposer] = callback.params;
+      const invoke = readSynchronousSingleCleanupCall(callback);
+      const invokedValue = invoke ? stripParenExpression(invoke.callee) : null;
+      const parameterSymbol = isNodeOfType(disposer, "Identifier")
+        ? context.scopes.symbolFor(disposer)
+        : null;
+      return invoke &&
+        invoke.arguments.length === 0 &&
+        isNodeOfType(invokedValue, "Identifier") &&
+        parameterSymbol &&
+        context.scopes.symbolFor(invokedValue) === parameterSymbol
+        ? context.scopes.symbolFor(stripParenExpression(replayCallee.object))
+        : null;
+    }
+    const helper = context.scopes.symbolFor(replayCallee);
+    const declaration = helper?.declarationNode;
+    if (
+      replayCall.arguments.length !== 0 ||
+      helper?.kind !== "const" ||
+      !helper.initializer ||
+      !isNodeOfType(declaration, "VariableDeclarator") ||
+      declaration.id !== helper.bindingIdentifier ||
+      declaration.parent?.parent !== effectBody ||
+      declaration.range[0] >= cleanupReturn.range[0] ||
+      helper.references.length !== 1 ||
+      helper.references[0].flag !== "read" ||
+      !hasCompleteSymbolReferences(helper, context.scopes.rootScope.node, context.scopes)
+    ) {
+      return null;
+    }
+    replayFunction = stripParenExpression(helper.initializer);
+  }
+};
+
 const cleanupRegistryReleasesUsage = (
   callback: EsTreeNode,
   usage: SubscribeLikeUsage,
@@ -6895,6 +7547,8 @@ const cleanupRegistryReleasesUsage = (
 ): boolean => {
   if (!isFunctionLike(callback) || !isNodeOfType(callback.body, "BlockStatement")) return false;
   const cleanupRegistrySymbols = new Set<SymbolDescriptor>();
+  const directRegistrySymbols = new Set<SymbolDescriptor>();
+  const replayedCleanupReturns: EsTreeNode[] = [];
   walkAst(callback.body, (child: EsTreeNode) => {
     if (!isNodeOfType(child, "CallExpression")) return;
     const callee = stripParenExpression(child.callee);
@@ -6915,6 +7569,11 @@ const cleanupRegistryReleasesUsage = (
       return;
     }
     let doesReleaseUsage = false;
+    let isDirectRelease = false;
+    const directReleaseCall =
+      cleanupFunction.params.length === 0
+        ? readSynchronousSingleCleanupCall(cleanupFunction)
+        : null;
     walkAst(cleanupFunction.body, (cleanupChild: EsTreeNode) => {
       if (
         doesReleaseUsage ||
@@ -6940,6 +7599,12 @@ const cleanupRegistryReleasesUsage = (
         )
       ) {
         doesReleaseUsage = true;
+        isDirectRelease =
+          cleanupChild === directReleaseCall &&
+          !releaseCallee.optional &&
+          cleanupChild.arguments.length >= 2 &&
+          cleanupChild.arguments.length <= 3 &&
+          cleanupChild.arguments.every((argument) => !isNodeOfType(argument, "SpreadElement"));
         return false;
       }
     });
@@ -6980,6 +7645,7 @@ const cleanupRegistryReleasesUsage = (
     ) {
       return;
     }
+    let appendSiteCount = 0;
     const hasOnlyAppendAndReplayReferences = registrySymbol.references.every((reference) => {
       const referenceRoot = findTransparentExpressionRoot(reference.identifier);
       if (
@@ -6994,6 +7660,7 @@ const cleanupRegistryReleasesUsage = (
         return false;
       }
       const call = findTransparentExpressionRoot(member).parent;
+      if (getStaticPropertyKeyName(member) === "push") appendSiteCount += 1;
       return Boolean(
         call &&
         isNodeOfType(call, "CallExpression") &&
@@ -7001,7 +7668,20 @@ const cleanupRegistryReleasesUsage = (
         ["forEach", "push"].includes(getStaticPropertyKeyName(member) ?? ""),
       );
     });
-    if (hasOnlyAppendAndReplayReferences) cleanupRegistrySymbols.add(registrySymbol);
+    if (!hasOnlyAppendAndReplayReferences) return;
+    cleanupRegistrySymbols.add(registrySymbol);
+    if (
+      isDirectRelease &&
+      !child.optional &&
+      !callee.optional &&
+      child.arguments.length === 1 &&
+      appendSiteCount === 1 &&
+      getDirectUnreassignedInitializer(registrySymbol) === registrySymbol.initializer &&
+      registrySymbol.declarationNode.parent?.parent === callback.body &&
+      hasCompleteSymbolReferences(registrySymbol, context.scopes.rootScope.node, context.scopes)
+    ) {
+      directRegistrySymbols.add(registrySymbol);
+    }
   });
   if (cleanupRegistrySymbols.size === 0) return false;
   let hasExhaustiveReplay = false;
@@ -7012,6 +7692,17 @@ const cleanupRegistryReleasesUsage = (
       ? returnedCleanupValue
       : resolveStableValue(child.argument, context);
     if (!cleanupFunction || !isFunctionLike(cleanupFunction)) return;
+    if (directRegistrySymbols.size > 0) {
+      const registry = resolveForwardedCleanupRegistry(
+        cleanupFunction,
+        callback.body,
+        child,
+        context,
+      );
+      if (registry && directRegistrySymbols.has(registry)) {
+        replayedCleanupReturns.push(child);
+      }
+    }
     walkAst(cleanupFunction.body, (cleanupChild: EsTreeNode) => {
       if (hasExhaustiveReplay) return false;
       if (!isNodeOfType(cleanupChild, "CallExpression")) return;
@@ -7064,7 +7755,16 @@ const cleanupRegistryReleasesUsage = (
       return hasExhaustiveReplay ? false : undefined;
     });
   });
-  return hasExhaustiveReplay;
+  return (
+    hasExhaustiveReplay ||
+    (replayedCleanupReturns.length > 0 &&
+      !hasUncertainCleanupRegistryMethods(context) &&
+      doMatchingNodesCoverEveryPathAfterUsage(
+        resolveCleanupPathAnchor(usage.node, callback, context, usage),
+        replayedCleanupReturns,
+        context,
+      ))
+  );
 };
 
 const symmetricForEachListenerCleanupReleasesUsage = (
@@ -7361,7 +8061,7 @@ const oneShotTimerHasInvalidatedCallback = (
   walkAst(componentFunction.body, (child: EsTreeNode) => {
     if (hasCleanupInvalidation) return false;
     if (!isNodeOfType(child, "CallExpression") || !isCleanupEffectHookCall(child, context)) return;
-    const effectCallback = getEffectCallback(child);
+    const effectCallback = getCleanupEffectCallback(child, context);
     if (!effectCallback || !isFunctionLike(effectCallback)) return;
     walkInsideStatementBlocks(effectCallback.body, (effectChild: EsTreeNode) => {
       if (
@@ -7499,7 +8199,7 @@ const oneShotTimerHasUnmountGuard = (usage: SubscribeLikeUsage, context: RuleCon
     if (!isNodeOfType(child, "CallExpression") || !isCleanupEffectHookCall(child, context)) {
       return;
     }
-    const effectCallback = getEffectCallback(child);
+    const effectCallback = getCleanupEffectCallback(child, context);
     if (!effectCallback || !isFunctionLike(effectCallback)) return;
     const directCleanupValue = stripParenExpression(effectCallback.body);
     if (isFunctionLike(directCleanupValue)) {
@@ -7652,6 +8352,133 @@ const hasOwnedObserverHelperCleanup = (
       })
     );
   });
+};
+
+interface NativeIntervalObserverProgramFacts {
+  program: EsTreeNode;
+  hasUnsupportedChannel: boolean;
+  constructions: ReadonlySet<EsTreeNode>;
+}
+
+const nativeIntervalObserverProgramFactsByScopes = new WeakMap<
+  ScopeAnalysis,
+  NativeIntervalObserverProgramFacts
+>();
+
+const isNativeCleanupGlobalReference = (identifier: EsTreeNode, scopes: ScopeAnalysis): boolean => {
+  if (scopes.isGlobalReference(identifier)) return true;
+  const symbol = scopes.symbolFor(identifier);
+  return Boolean(
+    symbol &&
+    (symbol.kind === "ts-interface" || symbol.kind === "ts-type-alias") &&
+    !hasRuntimeValueBinding(symbol),
+  );
+};
+
+const isNativeIntervalObserverConstruction = (node: EsTreeNode, scopes: ScopeAnalysis): boolean =>
+  isNodeOfType(node, "NewExpression") &&
+  isNodeOfType(node.callee, "Identifier") &&
+  node.callee.name === "ResizeObserver" &&
+  isNativeCleanupGlobalReference(node.callee, scopes);
+
+const getNativeIntervalObserverProgramFacts = (
+  program: EsTreeNode,
+  context: RuleContext,
+): NativeIntervalObserverProgramFacts | null => {
+  if (context.scopes.rootScope.node !== program) return null;
+  const cachedFacts = nativeIntervalObserverProgramFactsByScopes.get(context.scopes);
+  if (cachedFacts?.program === program) return cachedFacts;
+  let hasUnsupportedChannel = false;
+  const constructions = new Set<EsTreeNode>();
+  walkAst(program, (child) => {
+    if (hasUnsupportedChannel || constructions.size > NATIVE_INTERVAL_OBSERVER_CONSTRUCTION_COUNT)
+      return false;
+    if (
+      isNodeOfType(child, "WithStatement") ||
+      isNodeOfType(child, "ImportExpression") ||
+      isNodeOfType(child, "MetaProperty")
+    )
+      hasUnsupportedChannel = true;
+    if (
+      isNodeOfType(child, "MemberExpression") ||
+      (isNodeOfType(child, "Property") && isNodeOfType(child.parent, "ObjectPattern"))
+    ) {
+      const selector = getResolvedStaticPropertyName(child, context.scopes, {
+        stringifyNonStringLiterals: true,
+      });
+      if (selector === "constructor" || (child.computed && selector === null)) {
+        hasUnsupportedChannel = true;
+      }
+    }
+    if (
+      isNodeOfType(child, "ImportDeclaration") &&
+      child.importKind !== "type" &&
+      (child.specifiers.length === 0 ||
+        child.specifiers.some(
+          (specifier) =>
+            !isNodeOfType(specifier, "ImportSpecifier") || specifier.importKind !== "type",
+        ))
+    ) {
+      const provider = child.source.value;
+      if (
+        provider === "module" ||
+        provider === "node:module" ||
+        provider === "process" ||
+        provider === "node:process" ||
+        provider === "vm" ||
+        provider === "node:vm" ||
+        provider === "repl" ||
+        provider === "node:repl" ||
+        provider === "inspector" ||
+        provider === "node:inspector" ||
+        provider === "inspector/promises" ||
+        provider === "node:inspector/promises"
+      )
+        hasUnsupportedChannel = true;
+    }
+    if (!isNodeOfType(child, "Identifier") || !context.scopes.referenceFor(child)) return;
+    if (
+      child.name === "eval" ||
+      child.name === "Function" ||
+      child.name === "require" ||
+      child.name === "module" ||
+      child.name === "process" ||
+      child.name === "globalThis" ||
+      child.name === "window" ||
+      child.name === "self" ||
+      child.name === "Reflect" ||
+      child.name === "Object"
+    )
+      hasUnsupportedChannel = true;
+    if (!isNativeCleanupGlobalReference(child, context.scopes)) return;
+    if (child.name === "ResizeObserver") {
+      const parent = child.parent;
+      if (
+        !(
+          (isNodeOfType(parent, "NewExpression") && parent.callee === child) ||
+          (isNodeOfType(parent, "UnaryExpression") && parent.operator === "typeof")
+        ) ||
+        isWithinAssignmentTarget(child)
+      ) {
+        hasUnsupportedChannel = true;
+      } else if (isNodeOfType(parent, "NewExpression")) {
+        constructions.add(parent);
+      }
+    }
+    if (child.name === "setInterval" || child.name === "clearInterval") {
+      const parent = child.parent;
+      if (
+        !isNodeOfType(parent, "CallExpression") ||
+        parent.callee !== child ||
+        parent.optional ||
+        isWithinAssignmentTarget(child)
+      )
+        hasUnsupportedChannel = true;
+    }
+  });
+  const facts = { program, hasUnsupportedChannel, constructions };
+  nativeIntervalObserverProgramFactsByScopes.set(context.scopes, facts);
+  return facts;
 };
 
 const isPlainObserverHostAttachment = (
@@ -8028,6 +8855,440 @@ const hasClosedMutationObserverTrigger = (
   });
 };
 
+const isStaticChildObserverOptions = (options: EsTreeNode): boolean => {
+  if (!isNodeOfType(options, "ObjectExpression")) return false;
+  let hasChildList = false;
+  let hasSubtree = false;
+  for (const property of options.properties) {
+    if (
+      !isNodeOfType(property, "Property") ||
+      property.kind !== "init" ||
+      property.computed ||
+      property.method ||
+      !isNodeOfType(property.key, "Identifier") ||
+      !isNodeOfType(property.value, "Literal") ||
+      typeof property.value.value !== "boolean"
+    ) {
+      return false;
+    }
+    if (property.key.name === "childList" && !hasChildList && property.value.value) {
+      hasChildList = true;
+    } else if (property.key.name === "subtree" && !hasSubtree) {
+      hasSubtree = true;
+    } else {
+      return false;
+    }
+  }
+  return hasChildList;
+};
+
+const getPrivateNativeObserverCalls = (
+  construction: EsTreeNode,
+  constructorName: string,
+  effect: EsTreeNode,
+  context: RuleContext,
+): ReadonlyArray<EsTreeNodeOfType<"CallExpression">> | null => {
+  if (
+    !isGlobalObserverConstruction(construction, context) ||
+    !isNodeOfType(construction.callee, "Identifier") ||
+    construction.callee.name !== constructorName ||
+    !isProvenUnmodifiedGlobalNamespaceReference(
+      construction.callee,
+      constructorName,
+      context.scopes,
+      undefined,
+      true,
+    ) ||
+    construction.arguments.length !== 1 ||
+    !isNodeOfType(construction.parent, "VariableDeclarator") ||
+    construction.parent.init !== construction ||
+    !isNodeOfType(construction.parent.id, "Identifier") ||
+    findEnclosingFunction(construction) !== effect
+  )
+    return null;
+  const callbackValue = resolveStableValue(construction.arguments[0], context);
+  const callback =
+    isNodeOfType(callbackValue, "CallExpression") &&
+    isReactApiCall(callbackValue, "useCallback", context.scopes)
+      ? callbackValue.arguments[0]
+      : callbackValue;
+  // The native callback receives the observer as its second argument.
+  if (!isNodeOfType(callback, "ArrowFunctionExpression") || callback.params.length !== 0)
+    return null;
+  const storage = context.scopes.symbolFor(construction.parent.id);
+  if (
+    storage?.kind !== "const" ||
+    !hasCompleteSymbolReferences(storage, context.scopes.rootScope.node, context.scopes)
+  )
+    return null;
+  const calls: Array<EsTreeNodeOfType<"CallExpression">> = [];
+  for (const reference of storage.references) {
+    const member = reference.identifier.parent;
+    if (
+      reference.flag !== "read" ||
+      !isNodeOfType(member, "MemberExpression") ||
+      member.optional ||
+      member.computed ||
+      member.object !== reference.identifier ||
+      !isNodeOfType(member.property, "Identifier") ||
+      (member.property.name !== "observe" && member.property.name !== "disconnect") ||
+      !isNodeOfType(member.parent, "CallExpression") ||
+      member.parent.optional ||
+      member.parent.callee !== member
+    )
+      return null;
+    calls.push(member.parent);
+  }
+  return calls;
+};
+
+const isObserverAttributeLiteral = (expression: EsTreeNode): boolean => {
+  const value = stripParenExpression(expression);
+  return (
+    isNodeOfType(value, "Literal") &&
+    (value.value === null ||
+      typeof value.value === "string" ||
+      typeof value.value === "number" ||
+      typeof value.value === "boolean")
+  );
+};
+
+const hasInlineDataAttributeProperties = (argument: EsTreeNode): boolean => {
+  const expression = stripParenExpression(argument);
+  return (
+    isNodeOfType(expression, "ObjectExpression") &&
+    expression.properties.every((property) => {
+      if (
+        !isNodeOfType(property, "Property") ||
+        property.kind !== "init" ||
+        property.method ||
+        !getStaticPropertyKeyName(property)?.startsWith("data-")
+      )
+        return false;
+      return isObserverAttributeLiteral(property.value);
+    })
+  );
+};
+
+interface PrivateIntrinsicChildrenObservation {
+  hasSpread: boolean;
+  refInitializer: EsTreeNodeOfType<"CallExpression">;
+}
+
+const getPrivateIntrinsicChildrenObservation = (
+  helper: EsTreeNode,
+  observe: EsTreeNode,
+  trigger: EsTreeNode,
+  effect: EsTreeNode,
+  context: RuleContext,
+): PrivateIntrinsicChildrenObservation | null => {
+  if (
+    !isFunctionLike(helper) ||
+    helper.async ||
+    helper.generator ||
+    helper.params.length !== 0 ||
+    !isNodeOfType(helper.body, "BlockStatement")
+  )
+    return null;
+  const [loop] = helper.body.body;
+  if (helper.body.body.length !== 1 || !isNodeOfType(loop, "ForOfStatement") || loop.await)
+    return null;
+  const loopBody =
+    isNodeOfType(loop.body, "BlockStatement") && loop.body.body.length === 1
+      ? loop.body.body[0]
+      : loop.body;
+  if (
+    !isNodeOfType(loopBody, "ExpressionStatement") ||
+    loopBody.expression !== observe ||
+    !isNodeOfType(observe, "CallExpression") ||
+    observe.arguments.length !== 1 ||
+    !isNodeOfType(loop.left, "VariableDeclaration") ||
+    loop.left.kind !== "const" ||
+    !isNodeOfType(loop.right, "MemberExpression") ||
+    loop.right.computed ||
+    loop.right.optional ||
+    !isNodeOfType(loop.right.property, "Identifier") ||
+    loop.right.property.name !== "children" ||
+    !isNodeOfType(loop.right.object, "Identifier")
+  )
+    return null;
+  const [iterationBinding] = loop.left.declarations;
+  const child = observe.arguments[0];
+  if (
+    !iterationBinding ||
+    !isNodeOfType(iterationBinding.id, "Identifier") ||
+    !isNodeOfType(child, "Identifier")
+  )
+    return null;
+  const iterationSymbol = context.scopes.symbolFor(iterationBinding.id);
+  if (!iterationSymbol || context.scopes.symbolFor(child)?.id !== iterationSymbol.id) return null;
+  const element = context.scopes.symbolFor(loop.right.object);
+  if (
+    element?.kind !== "const" ||
+    !element.initializer ||
+    !hasCompleteSymbolReferences(element, context.scopes.rootScope.node, context.scopes) ||
+    findEnclosingFunction(element.declarationNode) !== effect ||
+    !isNodeOfType(trigger, "CallExpression") ||
+    trigger.arguments.length !== 2 ||
+    !isStaticChildObserverOptions(stripParenExpression(trigger.arguments[1])) ||
+    !isNodeOfType(trigger.arguments[0], "Identifier") ||
+    context.scopes.symbolFor(trigger.arguments[0])?.id !== element.id
+  )
+    return null;
+  // Keep the DOM value local so an opaque caller cannot replace its children getter.
+  if (
+    !element.references.every(({ identifier, flag }) => {
+      const parent = identifier.parent;
+      return (
+        flag === "read" &&
+        (parent === loop.right ||
+          identifier === trigger.arguments[0] ||
+          (isNodeOfType(parent, "UnaryExpression") && parent.operator === "!"))
+      );
+    })
+  )
+    return null;
+  const origin = stripParenExpression(element.initializer);
+  const ref = resolveReactRefSymbol(origin, context.scopes);
+  if (
+    !ref ||
+    ref.references.length !== 2 ||
+    !hasCompleteSymbolReferences(ref, context.scopes.rootScope.node, context.scopes) ||
+    ref.initializer?.type !== "CallExpression" ||
+    ref.initializer.arguments.length !== 1 ||
+    !isNodeOfType(ref.initializer.arguments[0], "Literal") ||
+    ref.initializer.arguments[0].value !== null
+  )
+    return null;
+  const renderedReference = ref.references.find(({ identifier }) => identifier.parent !== origin);
+  if (
+    renderedReference?.flag !== "read" ||
+    !ref.references.some(({ identifier, flag }) => flag === "read" && identifier.parent === origin)
+  )
+    return null;
+  const expression = renderedReference.identifier.parent;
+  const attribute = expression?.parent;
+  const opening = attribute?.parent;
+  if (
+    !isNodeOfType(expression, "JSXExpressionContainer") ||
+    expression.expression !== renderedReference.identifier ||
+    !isNodeOfType(attribute, "JSXAttribute") ||
+    !isNodeOfType(attribute.name, "JSXIdentifier") ||
+    attribute.name.name !== "ref" ||
+    !isNodeOfType(opening, "JSXOpeningElement") ||
+    !isNodeOfType(opening.name, "JSXIdentifier") ||
+    opening.name.name !== "div" ||
+    opening.attributes.at(-1) !== attribute
+  )
+    return null;
+  const hasSpread = opening.attributes.some((other) => isNodeOfType(other, "JSXSpreadAttribute"));
+  if (
+    !opening.attributes.every((other) =>
+      isNodeOfType(other, "JSXSpreadAttribute")
+        ? hasInlineDataAttributeProperties(other.argument)
+        : isNodeOfType(other, "JSXAttribute") &&
+          isNodeOfType(other.name, "JSXIdentifier") &&
+          other.name.name !== "is" &&
+          (other === attribute ||
+            !hasSpread ||
+            other.value === null ||
+            isObserverAttributeLiteral(other.value) ||
+            (isNodeOfType(other.value, "JSXExpressionContainer") &&
+              isObserverAttributeLiteral(other.value.expression))),
+    )
+  )
+    return null;
+  return { hasSpread, refInitializer: ref.initializer };
+};
+
+const hasOwnedMutationObserverInvocation = (
+  effect: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  resizeObserver: EsTreeNode,
+  helper: EsTreeNode,
+  allUsages: ReadonlyArray<SubscribeLikeUsage>,
+  cleanupReturns: ReadonlyArray<EsTreeNode>,
+  context: RuleContext,
+): boolean => {
+  const binding = getFunctionBindingIdentifier(helper);
+  const symbol = binding ? context.scopes.symbolFor(binding) : null;
+  if (
+    symbol?.kind !== "const" ||
+    symbol.references.length !== 2 ||
+    !isFunctionLike(effect) ||
+    !isNodeOfType(effect.body, "BlockStatement")
+  )
+    return false;
+  let setupStatement: EsTreeNodeOfType<"ExpressionStatement"> | undefined;
+  let trigger: SubscribeLikeUsage | undefined;
+  let hasConciseMutationCallback = false;
+  let triggerAllocation: EsTreeNode | undefined;
+  let triggerCalls: ReadonlyArray<EsTreeNodeOfType<"CallExpression">> | null = null;
+  for (const reference of symbol.references) {
+    const call = findDirectCallForReference(reference.identifier);
+    const caller = call ? findEnclosingFunction(call) : null;
+    if (
+      !isNodeOfType(call, "CallExpression") ||
+      call.optional ||
+      call.arguments.length !== 0 ||
+      !isFunctionLike(caller) ||
+      caller.async ||
+      caller.generator
+    )
+      return false;
+    if (caller === effect) {
+      if (!isNodeOfType(call.parent, "ExpressionStatement") || call.parent.parent !== effect.body)
+        return false;
+      setupStatement = call.parent;
+      continue;
+    }
+    // Code before the helper could synchronously run cleanup and then re-observe.
+    if (
+      !isNodeOfType(caller, "ArrowFunctionExpression") ||
+      caller.params.length !== 0 ||
+      !isNodeOfType(caller.parent, "NewExpression") ||
+      caller.parent.arguments[0] !== caller
+    )
+      return false;
+    const callbackBody = caller.body;
+    const startsWithHelperCall = isNodeOfType(callbackBody, "BlockStatement")
+      ? isNodeOfType(call.parent, "ExpressionStatement") && callbackBody.body[0] === call.parent
+      : stripParenExpression(callbackBody) === call;
+    if (!startsWithHelperCall) return false;
+    hasConciseMutationCallback = !isNodeOfType(callbackBody, "BlockStatement");
+    triggerAllocation = caller.parent.parent?.parent ?? undefined;
+    triggerCalls = getPrivateNativeObserverCalls(
+      caller.parent,
+      "MutationObserver",
+      effect,
+      context,
+    );
+    const registrations = triggerCalls?.filter((method) => getCalleeName(method) === "observe");
+    if (registrations?.length !== 1) return false;
+    const [registration] = registrations;
+    if (findEnclosingFunction(registration) !== effect) return false;
+    trigger = allUsages.find((candidate) => candidate.node === registration);
+  }
+  if (!setupStatement || !trigger || !triggerCalls) return false;
+  const observation = getPrivateIntrinsicChildrenObservation(
+    helper,
+    usage.node,
+    trigger.node,
+    effect,
+    context,
+  );
+  if (!observation) return false;
+  const resizeCalls = getPrivateNativeObserverCalls(
+    resizeObserver,
+    "ResizeObserver",
+    effect,
+    context,
+  );
+  if (
+    !resizeCalls ||
+    !hasCompleteSymbolReferences(symbol, context.scopes.rootScope.node, context.scopes) ||
+    resizeCalls.some(
+      (call) =>
+        getCalleeName(call) === "observe" &&
+        call !== usage.node &&
+        findEnclosingFunction(call) !== effect,
+    )
+  )
+    return false;
+  if (hasConciseMutationCallback || observation.hasSpread) {
+    const effectArgument = findTransparentExpressionRoot(effect);
+    const effectCall = effectArgument.parent;
+    if (
+      !isNodeOfType(effectCall, "CallExpression") ||
+      effectCall.arguments[0] !== effectArgument ||
+      !isDirectNamedReactApiCall(effectCall, CLEANUP_EFFECT_HOOK_NAMES, context.scopes) ||
+      !isDirectNamedReactApiCall(observation.refInitializer, "useRef", context.scopes) ||
+      !hasClosedReactValueImports(context.scopes) ||
+      hasConfiguredReactJsxOverride(context.filename)
+    )
+      return false;
+    if (isNodeOfType(resizeObserver, "NewExpression")) {
+      const resizeCallback = resolveStableValue(resizeObserver.arguments[0], context);
+      if (
+        isNodeOfType(resizeCallback, "CallExpression") &&
+        !isDirectNamedReactApiCall(resizeCallback, "useCallback", context.scopes)
+      )
+        return false;
+    }
+  }
+  const effectStatements = effect.body.body;
+  const setupIndex = effectStatements.findIndex((statement) => statement === setupStatement);
+  const cleanupReturn = effectStatements[setupIndex + 3];
+  if (
+    setupIndex < 0 ||
+    !triggerAllocation ||
+    !isNodeOfType(triggerAllocation, "VariableDeclaration") ||
+    triggerAllocation.declarations.length !== 1 ||
+    effectStatements[setupIndex + 1] !== triggerAllocation ||
+    !isNodeOfType(trigger.node.parent, "ExpressionStatement") ||
+    effectStatements[setupIndex + 2] !== trigger.node.parent ||
+    !cleanupReturn ||
+    !cleanupReturns.includes(cleanupReturn)
+  )
+    return false;
+  const hasScopeDisposal = effectStatements.slice(0, setupIndex).some(
+    (statement) =>
+      isNodeOfType(statement, "VariableDeclaration") &&
+      (statement.kind === "using" || statement.kind === "await using") &&
+      statement.declarations.some(({ init }) => {
+        const value = init ? stripParenExpression(init) : null;
+        return !(
+          (isNodeOfType(value, "Literal") && value.value === null) ||
+          (isNodeOfType(value, "Identifier") &&
+            value.name === "undefined" &&
+            context.scopes.isGlobalReference(value)) ||
+          (isNodeOfType(value, "UnaryExpression") && value.operator === "void")
+        );
+      }),
+  );
+  if (hasScopeDisposal) return false;
+  const sourceText = context.sourceCode?.getText?.();
+  return (
+    sourceText !== undefined &&
+    !/@jsx(?:Runtime|ImportSource|Frag)?\b/u.test(sourceText) &&
+    hasAdjacentObserverDisconnects(cleanupReturn, resizeCalls, triggerCalls, context)
+  );
+};
+
+const hasAdjacentObserverDisconnects = (
+  cleanupReturn: EsTreeNode,
+  resizeCalls: ReadonlyArray<EsTreeNodeOfType<"CallExpression">>,
+  triggerCalls: ReadonlyArray<EsTreeNodeOfType<"CallExpression">>,
+  context: RuleContext,
+): boolean => {
+  if (!isNodeOfType(cleanupReturn, "ReturnStatement")) return false;
+  const cleanup = resolveStableValue(cleanupReturn.argument, context);
+  if (
+    !isFunctionLike(cleanup) ||
+    cleanup.async ||
+    cleanup.generator ||
+    cleanup.params.some((parameter) => !isNodeOfType(parameter, "Identifier")) ||
+    !isNodeOfType(cleanup.body, "BlockStatement")
+  )
+    return false;
+  const [first, second] = cleanup.body.body;
+  const mutationCalls = triggerCalls;
+  const releasedAtEntry = (calls: typeof resizeCalls, statement: EsTreeNode): boolean =>
+    isNodeOfType(statement, "ExpressionStatement") &&
+    calls.some(
+      (call) =>
+        call === statement.expression &&
+        getCalleeName(call) === "disconnect" &&
+        call.arguments.length === 0,
+    );
+  return Boolean(
+    first &&
+    second &&
+    ((releasedAtEntry(resizeCalls, first) && releasedAtEntry(mutationCalls, second)) ||
+      (releasedAtEntry(mutationCalls, first) && releasedAtEntry(resizeCalls, second))),
+  );
+};
+
 const hasReturnedObserverDisconnect = (
   callback: EsTreeNode,
   usage: SubscribeLikeUsage,
@@ -8048,7 +9309,7 @@ const hasReturnedObserverDisconnect = (
   const matchingCleanupReturns: EsTreeNode[] = [];
   walkInsideStatementBlocks(callback.body, (child: EsTreeNode) => {
     if (!isNodeOfType(child, "ReturnStatement") || !child.argument) return;
-    const cleanupFunction = resolveRefOwnedCleanupFunction(child.argument, context);
+    const cleanupFunction = resolveMemoizedLocalFunction(child.argument, context);
     if (!cleanupFunction || !isFunctionLike(cleanupFunction)) return;
     const disconnectCalls: EsTreeNode[] = [];
     walkAst(cleanupFunction.body, (cleanupChild: EsTreeNode) => {
@@ -8099,6 +9360,20 @@ const hasReturnedObserverDisconnect = (
     );
   }
   if (
+    receiverSymbol.initializer &&
+    hasOwnedMutationObserverInvocation(
+      callback,
+      usage,
+      stripParenExpression(receiverSymbol.initializer),
+      usageFunction,
+      allUsages,
+      matchingCleanupReturns,
+      context,
+    )
+  ) {
+    return true;
+  }
+  if (
     hasClosedMutationObserverTrigger(
       callback,
       usageFunction,
@@ -8110,6 +9385,199 @@ const hasReturnedObserverDisconnect = (
     )
   )
     return true;
+  if (
+    receiverSymbol.kind === "const" &&
+    receiverSymbol.initializer &&
+    (isGlobalObserverConstruction(stripParenExpression(receiverSymbol.initializer), context) ||
+      isNativeIntervalObserverConstruction(
+        stripParenExpression(receiverSymbol.initializer),
+        context.scopes,
+      ))
+  ) {
+    const construction = stripParenExpression(receiverSymbol.initializer);
+    const observerDeclaration = receiverSymbol.declarationNode;
+    const observerStatement = observerDeclaration.parent;
+    const observerCallback = isNodeOfType(construction, "NewExpression")
+      ? construction.arguments[0]
+      : null;
+    const scheduler = usageFunction.parent;
+    const timerDeclaration = scheduler?.parent;
+    const timerStatement = timerDeclaration?.parent;
+    if (
+      callback.async ||
+      callback.generator ||
+      !isNodeOfType(usage.node, "CallExpression") ||
+      !isNodeOfType(usage.node.callee, "MemberExpression") ||
+      !isNodeOfType(construction, "NewExpression") ||
+      !isNodeOfType(construction.callee, "Identifier") ||
+      construction.callee.name !== "ResizeObserver" ||
+      !isNodeOfType(observerDeclaration, "VariableDeclarator") ||
+      !isNodeOfType(observerStatement, "VariableDeclaration") ||
+      observerStatement.kind !== "const" ||
+      !isNodeOfType(observerCallback, "ArrowFunctionExpression") ||
+      observerCallback.async ||
+      !isFunctionLike(usageFunction) ||
+      usageFunction.async ||
+      usageFunction.generator ||
+      usageFunction.params.length !== 0 ||
+      !isNodeOfType(usageFunction.body, "BlockStatement") ||
+      !isNodeOfType(scheduler, "CallExpression") ||
+      scheduler.optional ||
+      !isNodeOfType(scheduler.callee, "Identifier") ||
+      scheduler.callee.name !== "setInterval" ||
+      !isNativeCleanupGlobalReference(scheduler.callee, context.scopes) ||
+      scheduler.arguments[0] !== usageFunction ||
+      findEnclosingFunction(scheduler) !== callback ||
+      !isNodeOfType(timerDeclaration, "VariableDeclarator") ||
+      timerDeclaration.init !== scheduler ||
+      !isNodeOfType(timerDeclaration.id, "Identifier") ||
+      !isNodeOfType(timerStatement, "VariableDeclaration") ||
+      timerStatement.kind !== "const" ||
+      timerStatement.parent !== observerStatement.parent ||
+      !isNodeOfType(observerStatement.parent, "BlockStatement") ||
+      !nodeDominatesNode(construction, scheduler, context)
+    )
+      return false;
+    const [observerEntry, ...otherObserverParameters] = observerCallback.params;
+    const [onlyObserverDeclaration, ...otherObserverDeclarations] = observerStatement.declarations;
+    const [onlyTimerDeclaration, ...otherTimerDeclarations] = timerStatement.declarations;
+    if (
+      (observerEntry && !isNodeOfType(observerEntry, "Identifier")) ||
+      otherObserverParameters.length ||
+      onlyObserverDeclaration !== observerDeclaration ||
+      otherObserverDeclarations.length ||
+      onlyTimerDeclaration !== timerDeclaration ||
+      otherTimerDeclarations.length
+    )
+      return false;
+    let allocationAncestor: EsTreeNode | null = observerStatement.parent;
+    while (allocationAncestor && allocationAncestor !== callback) {
+      if (
+        !isNodeOfType(allocationAncestor, "BlockStatement") &&
+        !isNodeOfType(allocationAncestor, "IfStatement")
+      )
+        return false;
+      allocationAncestor = allocationAncestor.parent ?? null;
+    }
+    if (allocationAncestor !== callback) return false;
+    const timerSymbol = context.scopes.symbolFor(timerDeclaration.id);
+    const [cleanupReturn, ...otherCleanupReturns] = matchingCleanupReturns;
+    const cleanup = isNodeOfType(cleanupReturn, "ReturnStatement") ? cleanupReturn.argument : null;
+    if (
+      !timerSymbol ||
+      timerSymbol.kind !== "const" ||
+      timerSymbol.declarationNode !== timerDeclaration ||
+      otherCleanupReturns.length ||
+      !isNodeOfType(cleanupReturn, "ReturnStatement") ||
+      !isNodeOfType(cleanup, "ArrowFunctionExpression") ||
+      cleanup.async ||
+      cleanup.params.length !== 0 ||
+      !isNodeOfType(cleanup.body, "BlockStatement")
+    )
+      return false;
+    const [cancelStatement, disconnectStatement, ...otherCleanupStatements] = cleanup.body.body;
+    if (
+      otherCleanupStatements.length ||
+      !isNodeOfType(cancelStatement, "ExpressionStatement") ||
+      !isNodeOfType(disconnectStatement, "ExpressionStatement")
+    )
+      return false;
+    const cancel = cancelStatement.expression;
+    const disconnect = disconnectStatement.expression;
+    const observeMember = usage.node.callee;
+    if (
+      !isNodeOfType(cancel, "CallExpression") ||
+      cancel.optional ||
+      !isNodeOfType(cancel.callee, "Identifier") ||
+      cancel.callee.name !== "clearInterval" ||
+      !isNativeCleanupGlobalReference(cancel.callee, context.scopes) ||
+      !isNodeOfType(disconnect, "CallExpression") ||
+      disconnect.optional ||
+      disconnect.arguments.length !== 0 ||
+      !isNodeOfType(disconnect.callee, "MemberExpression") ||
+      disconnect.callee.optional ||
+      disconnect.callee.computed ||
+      !isNodeOfType(disconnect.callee.property, "Identifier") ||
+      disconnect.callee.property.name !== "disconnect" ||
+      !isNodeOfType(disconnect.callee.object, "Identifier") ||
+      context.scopes.symbolFor(disconnect.callee.object) !== receiverSymbol ||
+      observeMember.optional ||
+      observeMember.computed ||
+      !isNodeOfType(observeMember.object, "Identifier") ||
+      !isNodeOfType(observeMember.property, "Identifier") ||
+      observeMember.property.name !== "observe" ||
+      usage.node.optional ||
+      !doNodesCoverEveryPathAfterNode(construction, [scheduler], context) ||
+      !doNodesCoverEveryPathAfterNode(scheduler, [cleanupReturn], context) ||
+      !nodeDominatesNode(cancel, disconnect, context)
+    )
+      return false;
+    const [cancelledTimer, ...otherCancelArguments] = cancel.arguments;
+    if (
+      otherCancelArguments.length ||
+      !isNodeOfType(cancelledTimer, "Identifier") ||
+      context.scopes.symbolFor(cancelledTimer) !== timerSymbol
+    )
+      return false;
+    const observerReceivers = new Set<EsTreeNode>([observeMember.object, disconnect.callee.object]);
+    if (
+      !receiverSymbol.references.every(
+        (reference) =>
+          reference.flag === "read" &&
+          !isWithinAssignmentTarget(reference.identifier) &&
+          observerReceivers.has(reference.identifier),
+      ) ||
+      !timerSymbol.references.every((reference) => {
+        const call = reference.identifier.parent;
+        const owner = findEnclosingFunction(reference.identifier);
+        return (
+          reference.flag === "read" &&
+          !isWithinAssignmentTarget(reference.identifier) &&
+          isNodeOfType(call, "CallExpression") &&
+          !call.optional &&
+          call.arguments[0] === reference.identifier &&
+          call.arguments.every((argument) => argument === reference.identifier) &&
+          isNodeOfType(call.callee, "Identifier") &&
+          call.callee.name === "clearInterval" &&
+          isNativeCleanupGlobalReference(call.callee, context.scopes) &&
+          (owner === usageFunction || owner === cleanup)
+        );
+      })
+    )
+      return false;
+    const allowedFunctions = new Set<EsTreeNode>([
+      callback,
+      observerCallback,
+      usageFunction,
+      cleanup,
+    ]);
+    let hasUnsupportedChannel = false;
+    walkAst(callback, (child) => {
+      if (hasUnsupportedChannel) return false;
+      if (
+        (isFunctionLike(child) && !allowedFunctions.has(child)) ||
+        isNodeOfType(child, "AwaitExpression") ||
+        isNodeOfType(child, "YieldExpression") ||
+        isNodeOfType(child, "ThisExpression") ||
+        (isNodeOfType(child, "Identifier") && child.name === "arguments") ||
+        (isNodeOfType(child, "NewExpression") && child !== construction) ||
+        (isNodeOfType(child, "CallExpression") &&
+          getNativeTimerCallee(child.callee, context.scopes) !== null &&
+          child !== scheduler)
+      )
+        hasUnsupportedChannel = true;
+    });
+    if (hasUnsupportedChannel) return false;
+    const program = findProgramRoot(callback);
+    if (!program) return false;
+    const programFacts = getNativeIntervalObserverProgramFacts(program, context);
+    return Boolean(
+      programFacts &&
+      !programFacts.hasUnsupportedChannel &&
+      programFacts.constructions.size === NATIVE_INTERVAL_OBSERVER_CONSTRUCTION_COUNT &&
+      programFacts.constructions.has(construction),
+    );
+  }
   if (
     !isFunctionLike(usageFunction) ||
     usageFunction.async ||
@@ -8191,6 +9659,607 @@ const hasEffectLocalStoredDisposerCleanup = (
     doesFunctionReleaseResource: (functionNode) =>
       isFunctionLike(functionNode) && doesCleanupFunctionReleaseUsage(functionNode, usage, context),
   });
+
+interface ReturnedEffectAllocatorProof {
+  registrationCalls: ReadonlySet<EsTreeNode>;
+  cleanupFunctions: ReadonlySet<EsTreeNode>;
+}
+
+const RETURNED_EFFECT_ALLOCATOR_PROOFS = new WeakMap<
+  ScopeAnalysis,
+  WeakMap<EsTreeNode, ReturnedEffectAllocatorProof | null>
+>();
+const RETURNED_EFFECT_ALLOCATOR_RESULTS = new WeakMap<
+  ScopeAnalysis,
+  WeakMap<EsTreeNode, boolean>
+>();
+const RETURNED_ALLOCATOR_READONLY_HOOKS = new WeakMap<
+  ScopeAnalysis,
+  WeakMap<SymbolDescriptor, boolean>
+>();
+const RETURNED_ALLOCATOR_RUNTIME_TYPESCRIPT_NODES: ReadonlySet<string> = new Set([
+  "TSModuleDeclaration",
+  "TSModuleBlock",
+  "TSEnumDeclaration",
+  "TSImportEqualsDeclaration",
+  "TSExportAssignment",
+  "TSParameterProperty",
+]);
+const RETURNED_ALLOCATOR_INITIALIZATION = new WeakMap<
+  SymbolDescriptor,
+  WeakMap<EsTreeNode, boolean>
+>();
+const RETURNED_ALLOCATOR_STABLE_BINDINGS = new WeakMap<SymbolDescriptor, boolean>();
+const RETURNED_EFFECT_ALLOCATOR_PROVIDER_SAFETY = new WeakMap<ScopeAnalysis, boolean>();
+const RETURNED_ALLOCATOR_DYNAMIC_NAMES: ReadonlySet<string> = new Set([
+  "eval",
+  "Function",
+  "require",
+  "Object",
+  "Reflect",
+]);
+const RETURNED_ALLOCATOR_PROVIDER_KEYS: ReadonlySet<string> = new Set([
+  ...RETURNED_ALLOCATOR_DYNAMIC_NAMES,
+  "__proto__",
+  "__defineGetter__",
+  "__defineSetter__",
+  "constructor",
+  "getBuiltinModule",
+  "prototype",
+]);
+const RETURNED_ALLOCATOR_MUTABLE_PROVIDER_KEYS: ReadonlySet<string> = new Set([
+  ...CLEANUP_EFFECT_HOOK_NAMES,
+  "addEventListener",
+  "removeEventListener",
+  "document",
+  "window",
+  "globalThis",
+  "React",
+]);
+
+const hasClosedReturnedAllocatorProviders = (context: RuleContext, node: EsTreeNode): boolean => {
+  const cached = RETURNED_EFFECT_ALLOCATOR_PROVIDER_SAFETY.get(context.scopes);
+  if (cached !== undefined) return cached;
+  const program = findProgramRoot(node);
+  let isClosed = program !== null;
+  try {
+    if (program)
+      walkAst(program, (child) => {
+        if (!isClosed) return false;
+        if (RETURNED_ALLOCATOR_RUNTIME_TYPESCRIPT_NODES.has(child.type)) {
+          isClosed = false;
+          return false;
+        }
+        if (isTypeScriptTypePosition(child)) return false;
+        if (
+          isNodeOfType(child, "WithStatement") ||
+          isNodeOfType(child, "ImportExpression") ||
+          (isNodeOfType(child, "Identifier") && RETURNED_ALLOCATOR_DYNAMIC_NAMES.has(child.name))
+        ) {
+          isClosed = false;
+          return false;
+        }
+        if (
+          isNodeOfType(child, "ImportDeclaration") &&
+          child.importKind !== "type" &&
+          (child.source.value === "vm" || child.source.value === "node:vm") &&
+          (child.specifiers.length === 0 ||
+            child.specifiers.some(
+              (specifier) =>
+                !isNodeOfType(specifier, "ImportSpecifier") || specifier.importKind !== "type",
+            ))
+        )
+          isClosed = false;
+        if (
+          isNodeOfType(child, "Identifier") &&
+          isWithinAssignmentTarget(child) &&
+          (RETURNED_ALLOCATOR_MUTABLE_PROVIDER_KEYS.has(child.name) ||
+            context.scopes.symbolFor(child)?.kind === "import")
+        )
+          isClosed = false;
+        if (!isNodeOfType(child, "MemberExpression") && !isNodeOfType(child, "Property")) return;
+        const directKey = getStaticPropertyKeyName(child, { allowComputedString: true });
+        const keyNode = isNodeOfType(child, "MemberExpression") ? child.property : child.key;
+        if (
+          (child.computed &&
+            directKey === null &&
+            !(isNodeOfType(keyNode, "Literal") && typeof keyNode.value === "number")) ||
+          (directKey !== null &&
+            (RETURNED_ALLOCATOR_PROVIDER_KEYS.has(directKey) ||
+              (isWithinAssignmentTarget(child) &&
+                RETURNED_ALLOCATOR_MUTABLE_PROVIDER_KEYS.has(directKey))))
+        )
+          isClosed = false;
+      });
+  } catch {
+    isClosed = false;
+  }
+  RETURNED_EFFECT_ALLOCATOR_PROVIDER_SAFETY.set(context.scopes, isClosed);
+  return isClosed;
+};
+
+const isReadonlyReturnedAllocatorHook = (
+  symbol: SymbolDescriptor | null | undefined,
+  context: RuleContext,
+): boolean => {
+  if (symbol?.kind !== "import") return false;
+  let hooks = RETURNED_ALLOCATOR_READONLY_HOOKS.get(context.scopes);
+  if (!hooks) {
+    hooks = new WeakMap();
+    RETURNED_ALLOCATOR_READONLY_HOOKS.set(context.scopes, hooks);
+  }
+  const cached = hooks.get(symbol);
+  if (cached !== undefined) return cached;
+  const isReadonly = symbol.references.every(
+    (reference) => reference.flag === "read" && !isWithinAssignmentTarget(reference.identifier),
+  );
+  hooks.set(symbol, isReadonly);
+  return isReadonly;
+};
+
+const isStableReturnedAllocatorBinding = (
+  identifier: EsTreeNode,
+  context: RuleContext,
+): boolean => {
+  if (!isNodeOfType(identifier, "Identifier")) return false;
+  const symbol = context.scopes.symbolFor(identifier);
+  if (!symbol) return false;
+  const cached = RETURNED_ALLOCATOR_STABLE_BINDINGS.get(symbol);
+  if (cached !== undefined) return cached;
+  const isStable = resolveStableLoopHandlerSymbolId(identifier, context) !== null;
+  RETURNED_ALLOCATOR_STABLE_BINDINGS.set(symbol, isStable);
+  return isStable;
+};
+
+const isNativeReturnedAllocatorReceiver = (
+  expression: EsTreeNode | null | undefined,
+  context: RuleContext,
+): boolean => {
+  if (isStableLoopReceiver(expression, context)) return true;
+  if (!expression) return false;
+  const receiver = stripParenExpression(expression);
+  if (
+    !isNodeOfType(receiver, "Identifier") ||
+    (receiver.name !== "document" && receiver.name !== "window")
+  )
+    return false;
+  const binding = context.scopes.symbolFor(receiver);
+  return Boolean(
+    binding &&
+    (binding.kind === "ts-interface" || binding.kind === "ts-type-alias") &&
+    !hasRuntimeValueBinding(binding),
+  );
+};
+
+const isClosedReturnedAllocatorListenerCall = (
+  call: EsTreeNode,
+  method: string,
+  context: RuleContext,
+  initializationAnchor: EsTreeNode,
+  executionAnchor: EsTreeNode = call,
+): boolean => {
+  if (!isNodeOfType(call, "CallExpression") || call.optional) return false;
+  const callee = stripParenExpression(call.callee);
+  if (
+    !isNodeOfType(callee, "MemberExpression") ||
+    callee.computed ||
+    callee.optional ||
+    getStaticPropertyKeyName(callee) !== method ||
+    call.arguments.length < EVENT_LISTENER_HANDLER_ARGUMENT_INDEX + 1 ||
+    call.arguments.length > EVENT_LISTENER_HANDLER_ARGUMENT_INDEX + 2 ||
+    call.arguments.some((argument) => isNodeOfType(argument, "SpreadElement"))
+  )
+    return false;
+  const receiver = stripParenExpression(callee.object);
+  const receiverSymbol = isNodeOfType(receiver, "Identifier")
+    ? context.scopes.symbolFor(receiver)
+    : null;
+  const receiverValue = receiverSymbol?.initializer
+    ? stripParenExpression(receiverSymbol.initializer)
+    : null;
+  const isCapturedRef = Boolean(
+    isPrivatePlainConstIdentifier(receiver, context) &&
+    isStableReturnedAllocatorBinding(receiver, context) &&
+    isNodeOfType(receiverValue, "MemberExpression") &&
+    !receiverValue.computed &&
+    getStaticPropertyKeyName(receiverValue) === "current",
+  );
+  if (
+    isCapturedRef &&
+    !isPresenceProvenBeforeNode(initializationAnchor, (test) =>
+      flattenLogicalAndChain(stripParenExpression(test)).some((operand) => {
+        const candidate = stripParenExpression(operand);
+        const root = findTransparentExpressionRoot(candidate);
+        const parent = root.parent;
+        const isTruthiness = Boolean(
+          (isNodeOfType(parent, "UnaryExpression") && parent.operator === "!") ||
+          (isNodeOfType(parent, "LogicalExpression") && parent.operator === "&&") ||
+          ((isNodeOfType(parent, "IfStatement") ||
+            isNodeOfType(parent, "ConditionalExpression") ||
+            isNodeOfType(parent, "WhileStatement") ||
+            isNodeOfType(parent, "ForStatement")) &&
+            parent.test === root),
+        );
+        return (
+          isTruthiness &&
+          isNodeOfType(candidate, "Identifier") &&
+          context.scopes.symbolFor(candidate) === receiverSymbol
+        );
+      }),
+    )
+  )
+    return false;
+  const isCapturedGlobal = Boolean(
+    isPrivatePlainConstIdentifier(receiver, context) &&
+    isStableReturnedAllocatorBinding(receiver, context) &&
+    isNativeReturnedAllocatorReceiver(receiverValue, context),
+  );
+  const event = call.arguments[0];
+  const handler = call.arguments[EVENT_LISTENER_HANDLER_ARGUMENT_INDEX];
+  const handlerSymbol = isNodeOfType(handler, "Identifier")
+    ? context.scopes.symbolFor(handler)
+    : null;
+  const options = call.arguments[EVENT_LISTENER_HANDLER_ARGUMENT_INDEX + 1];
+  const stableOptions = options ? resolveReadOnlyEventListenerOptions(options, context) : null;
+  {
+    for (const reference of [receiver, handler, options]) {
+      if (
+        !isNodeOfType(reference, "Identifier") ||
+        context.scopes.isGlobalReference(reference) ||
+        isNativeReturnedAllocatorReceiver(reference, context)
+      )
+        continue;
+      const symbol = context.scopes.symbolFor(reference);
+      if (!symbol?.initializer || !isNodeOfType(symbol.declarationNode, "VariableDeclarator"))
+        return false;
+      const declaration = symbol.declarationNode;
+      const owner = findEnclosingFunction(executionAnchor);
+      if (isFunctionLike(owner) && declaration.parent?.parent === owner.body) {
+        if (declaration.range[1] > executionAnchor.range[0]) return false;
+        continue;
+      }
+      let anchors = RETURNED_ALLOCATOR_INITIALIZATION.get(symbol);
+      if (!anchors) {
+        anchors = new WeakMap();
+        RETURNED_ALLOCATOR_INITIALIZATION.set(symbol, anchors);
+      }
+      let isInitialized = anchors.get(initializationAnchor);
+      if (isInitialized === undefined) {
+        isInitialized = nodeDominatesNode(declaration, initializationAnchor, context);
+        anchors.set(initializationAnchor, isInitialized);
+      }
+      if (!isInitialized) return false;
+    }
+  }
+  return Boolean(
+    (isNativeReturnedAllocatorReceiver(receiver, context) || isCapturedRef || isCapturedGlobal) &&
+    isNodeOfType(event, "Literal") &&
+    typeof event.value === "string" &&
+    isNodeOfType(handler, "Identifier") &&
+    isPrivatePlainConstIdentifier(handler, context) &&
+    isStableReturnedAllocatorBinding(handler, context) &&
+    isFunctionLike(handlerSymbol?.initializer) &&
+    (!options ||
+      (isNodeOfType(stableOptions, "Literal") &&
+        resolveEventListenerCapture(stableOptions) !== null)),
+  );
+};
+
+const getReturnedEffectAllocatorProof = (
+  callback: EsTreeNode,
+  allocator: EsTreeNode,
+  context: RuleContext,
+): ReturnedEffectAllocatorProof | null => {
+  let proofs = RETURNED_EFFECT_ALLOCATOR_PROOFS.get(context.scopes);
+  if (!proofs) {
+    proofs = new WeakMap();
+    RETURNED_EFFECT_ALLOCATOR_PROOFS.set(context.scopes, proofs);
+  }
+  if (proofs.has(allocator)) return proofs.get(allocator) ?? null;
+  proofs.set(allocator, null);
+  if (
+    !isFunctionLike(allocator) ||
+    allocator.async ||
+    allocator.generator ||
+    allocator.params.length !== 0 ||
+    !isNodeOfType(allocator.body, "BlockStatement")
+  )
+    return null;
+  const binding = getFunctionBindingIdentifier(allocator);
+  const symbol = binding ? context.scopes.symbolFor(binding) : null;
+  const invocation = findSingleDirectInvocation(allocator, callback, context);
+  const effectCall = callback.parent;
+  const hookCallee = isNodeOfType(effectCall, "CallExpression")
+    ? stripParenExpression(effectCall.callee)
+    : null;
+  const hookBinding = isNodeOfType(hookCallee, "MemberExpression")
+    ? stripParenExpression(hookCallee.object)
+    : hookCallee;
+  const hookSymbol = isNodeOfType(hookBinding, "Identifier")
+    ? context.scopes.symbolFor(hookBinding)
+    : null;
+  const hook = hookCallee ? resolveImportedApiReference(hookCallee, context.scopes) : null;
+  if (
+    !binding ||
+    !isPrivatePlainConstIdentifier(binding, context) ||
+    !symbol ||
+    symbol.initializer !== allocator ||
+    findEnclosingFunction(symbol.declarationNode) !== callback ||
+    !symbol.references.every((reference) => reference.flag === "read") ||
+    !isNodeOfType(invocation, "CallExpression") ||
+    invocation.optional ||
+    invocation.arguments.length !== 0 ||
+    !isNodeOfType(invocation.parent, "ReturnStatement") ||
+    invocation.parent.argument !== invocation ||
+    !hook ||
+    hook.source !== "react" ||
+    !hook.importedName ||
+    !CLEANUP_EFFECT_HOOK_NAMES.has(hook.importedName) ||
+    !isReadonlyReturnedAllocatorHook(hookSymbol, context) ||
+    !hasClosedReturnedAllocatorProviders(context, callback)
+  )
+    return null;
+  for (
+    let parent = invocation.parent.parent;
+    parent && parent !== callback;
+    parent = parent.parent
+  ) {
+    if (isNodeOfType(parent, "TryStatement")) return null;
+  }
+  const registrationCalls = new Set<EsTreeNode>();
+  const cleanupFunctions = new Set<EsTreeNode>();
+  const inspectCleanup = (cleanup: EsTreeNode, creation: EsTreeNode): boolean => {
+    if (
+      !isFunctionLike(cleanup) ||
+      cleanup.async ||
+      cleanup.generator ||
+      cleanup.params.length !== 0
+    )
+      return false;
+    if (!isNodeOfType(cleanup.body, "BlockStatement")) {
+      return isClosedReturnedAllocatorListenerCall(
+        cleanup.body,
+        "removeEventListener",
+        context,
+        invocation,
+        creation,
+      );
+    }
+    return cleanup.body.body.every(
+      (statement) =>
+        isNodeOfType(statement, "TSInterfaceDeclaration") ||
+        isNodeOfType(statement, "TSTypeAliasDeclaration") ||
+        (isNodeOfType(statement, "ExpressionStatement") &&
+          isClosedReturnedAllocatorListenerCall(
+            statement.expression,
+            "removeEventListener",
+            context,
+            invocation,
+            creation,
+          )),
+    );
+  };
+  for (const statement of allocator.body.body) {
+    if (
+      isNodeOfType(statement, "TSInterfaceDeclaration") ||
+      isNodeOfType(statement, "TSTypeAliasDeclaration")
+    )
+      continue;
+    if (isNodeOfType(statement, "VariableDeclaration")) {
+      if (statement.kind !== "const" && statement.kind !== "let") return null;
+      for (const declaration of statement.declarations) {
+        if (!isNodeOfType(declaration.id, "Identifier") || !declaration.init) return null;
+        const initializer = declaration.init;
+        const isPrimitive =
+          isNodeOfType(initializer, "Literal") &&
+          !("regex" in initializer) &&
+          !("bigint" in initializer) &&
+          (initializer.value === null ||
+            typeof initializer.value === "boolean" ||
+            typeof initializer.value === "string" ||
+            typeof initializer.value === "number");
+        if (!isPrimitive && !(statement.kind === "const" && isFunctionLike(initializer)))
+          return null;
+      }
+      continue;
+    }
+    if (
+      isNodeOfType(statement, "ExpressionStatement") &&
+      isClosedReturnedAllocatorListenerCall(
+        statement.expression,
+        "addEventListener",
+        context,
+        invocation,
+      )
+    ) {
+      registrationCalls.add(statement.expression);
+      continue;
+    }
+    if (!isNodeOfType(statement, "ReturnStatement")) return null;
+    if (!statement.argument) continue;
+    const returned = stripParenExpression(statement.argument);
+    if (
+      isNodeOfType(returned, "Identifier") &&
+      returned.name === "undefined" &&
+      context.scopes.isGlobalReference(returned)
+    )
+      continue;
+    if (!inspectCleanup(returned, statement)) return null;
+    cleanupFunctions.add(returned);
+  }
+  if (registrationCalls.size === 0 || cleanupFunctions.size === 0) return null;
+  const proof = { registrationCalls, cleanupFunctions };
+  proofs.set(allocator, proof);
+  return proof;
+};
+
+const hasReturnedEffectLocalAllocatorCleanup = (
+  callback: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  context: RuleContext,
+): boolean => {
+  let results = RETURNED_EFFECT_ALLOCATOR_RESULTS.get(context.scopes);
+  if (!results) {
+    results = new WeakMap();
+    RETURNED_EFFECT_ALLOCATOR_RESULTS.set(context.scopes, results);
+  }
+  const cached = results.get(usage.node);
+  if (cached !== undefined) return cached;
+  results.set(usage.node, false);
+  if (usage.kind !== "subscribe" || usage.registrationVerbName !== "addEventListener") return false;
+  const allocator = findEnclosingFunction(usage.node);
+  if (!allocator || allocator === callback) return false;
+  const proof = getReturnedEffectAllocatorProof(callback, allocator, context);
+  if (!proof || !proof.registrationCalls.has(usage.node)) return false;
+  const matches = functionReturnsMatchingExpressionOnEveryPathAfterNode(
+    allocator,
+    usage.node,
+    context.scopes,
+    (returned) =>
+      proof.cleanupFunctions.has(returned) &&
+      doesCleanupFunctionReleaseUsage(returned, usage, context, new Set(), new Map(), true),
+    context.cfg,
+  );
+  results.set(usage.node, matches);
+  return matches;
+};
+
+const doesFocusEffectForwardNestedTimerCleanup = (
+  callback: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  context: RuleContext,
+): boolean => {
+  if (usage.kind !== "timer") return false;
+  const isOwningFocusCall = (call: EsTreeNodeOfType<"CallExpression">): boolean =>
+    isFocusEffectHookCall(call, context.scopes) &&
+    getCleanupEffectCallback(call, context) === callback;
+  let callbackRoot = findTransparentExpressionRoot(callback);
+  const memoCall = callbackRoot.parent;
+  if (
+    isNodeOfType(memoCall, "CallExpression") &&
+    memoCall.arguments[0] === callbackRoot &&
+    isReactApiCall(memoCall, "useCallback", context.scopes)
+  ) {
+    callbackRoot = findTransparentExpressionRoot(memoCall);
+  }
+  const callbackCall = callbackRoot.parent;
+  if (
+    !(
+      isNodeOfType(callbackCall, "CallExpression") &&
+      callbackCall.arguments[0] === callbackRoot &&
+      isOwningFocusCall(callbackCall)
+    ) &&
+    !isFunctionExclusivelyPassedToHook(callback, context, isOwningFocusCall)
+  ) {
+    return false;
+  }
+  const setupFunction = findEnclosingFunction(usage.node);
+  if (
+    !isFunctionLike(setupFunction) ||
+    setupFunction === callback ||
+    setupFunction.async ||
+    setupFunction.generator ||
+    findEnclosingFunction(setupFunction) !== callback ||
+    !callbackReturnsCleanupForUsage(setupFunction, usage, context)
+  ) {
+    return false;
+  }
+  if (!isNodeOfType(setupFunction.body, "BlockStatement")) return false;
+  const [allocationStatement, cleanupStatement, ...remainingStatements] = setupFunction.body.body;
+  if (
+    remainingStatements.length > 0 ||
+    !isNodeOfType(allocationStatement, "VariableDeclaration") ||
+    !isNodeOfType(cleanupStatement, "ReturnStatement")
+  ) {
+    return false;
+  }
+  const returnedCleanup =
+    cleanupStatement.argument && stripParenExpression(cleanupStatement.argument);
+  if (
+    !isFunctionLike(returnedCleanup) ||
+    returnedCleanup.async ||
+    returnedCleanup.generator ||
+    returnedCleanup.params.length > 0
+  )
+    return false;
+  const cleanupBody = stripParenExpression(returnedCleanup.body);
+  if (!isNodeOfType(cleanupBody, "CallExpression")) {
+    if (!isNodeOfType(cleanupBody, "BlockStatement")) return false;
+    const [releaseStatement, ...otherCleanupStatements] = cleanupBody.body;
+    if (
+      otherCleanupStatements.length > 0 ||
+      !isNodeOfType(releaseStatement, "ExpressionStatement") ||
+      !isNodeOfType(stripParenExpression(releaseStatement.expression), "CallExpression")
+    )
+      return false;
+  }
+  const [timerDeclaration, ...remainingDeclarations] = allocationStatement.declarations;
+  if (
+    remainingDeclarations.length > 0 ||
+    !isNodeOfType(timerDeclaration?.id, "Identifier") ||
+    timerDeclaration.init !== usage.node
+  ) {
+    return false;
+  }
+  if (!isFunctionLike(callback)) return false;
+  if (!isNodeOfType(callback.body, "BlockStatement") || setupFunction.params.length > 0)
+    return false;
+  const setupDeclaration = setupFunction.parent;
+  const setupStatement = isNodeOfType(setupFunction, "FunctionDeclaration")
+    ? setupFunction
+    : setupDeclaration?.parent;
+  const [firstStatement, forwardingStatement, ...remainingCallbackStatements] = callback.body.body;
+  if (firstStatement !== setupStatement) return false;
+  if (isNodeOfType(forwardingStatement, "ReturnStatement")) {
+    const invocation =
+      forwardingStatement.argument && stripParenExpression(forwardingStatement.argument);
+    if (
+      remainingCallbackStatements.length > 0 ||
+      !isNodeOfType(invocation, "CallExpression") ||
+      invocation.arguments.length > 0 ||
+      resolveExactLocalFunction(invocation.callee, context.scopes) !== setupFunction
+    )
+      return false;
+  } else {
+    if (
+      !isNodeOfType(forwardingStatement, "VariableDeclaration") ||
+      forwardingStatement.kind !== "const"
+    )
+      return false;
+    const [cleanupDeclaration, ...otherCleanupDeclarations] = forwardingStatement.declarations;
+    const [cleanupReturn, ...otherCallbackStatements] = remainingCallbackStatements;
+    const invocation = cleanupDeclaration?.init && stripParenExpression(cleanupDeclaration.init);
+    const returnedValue =
+      isNodeOfType(cleanupReturn, "ReturnStatement") && cleanupReturn.argument
+        ? stripParenExpression(cleanupReturn.argument)
+        : null;
+    if (
+      otherCleanupDeclarations.length > 0 ||
+      otherCallbackStatements.length > 0 ||
+      !isNodeOfType(cleanupDeclaration?.id, "Identifier") ||
+      !isNodeOfType(returnedValue, "Identifier") ||
+      context.scopes.symbolFor(returnedValue) !== context.scopes.symbolFor(cleanupDeclaration.id) ||
+      !isNodeOfType(invocation, "CallExpression") ||
+      invocation.arguments.length > 0 ||
+      resolveExactLocalFunction(invocation.callee, context.scopes) !== setupFunction
+    )
+      return false;
+  }
+  const setupBinding = getFunctionBindingIdentifier(setupFunction);
+  const setupSymbol = setupBinding ? context.scopes.symbolFor(setupBinding) : null;
+  if (!setupSymbol || setupSymbol.references.length === 0) return false;
+  return setupSymbol.references.every((reference) => {
+    const referenceRoot = findTransparentExpressionRoot(reference.identifier);
+    const invocation = referenceRoot.parent;
+    return Boolean(
+      isNodeOfType(invocation, "CallExpression") &&
+      invocation.callee === referenceRoot &&
+      resolveExactLocalFunction(invocation.callee, context.scopes) === setupFunction &&
+      findEnclosingFunction(invocation) === callback &&
+      isExpressionReturnedFromFunction(invocation, callback, context),
+    );
+  });
+};
 
 const getDirectUnaryListenerInvocation = (
   statement: EsTreeNode | undefined,
@@ -8332,7 +10401,7 @@ const hasClosedUnaryListenerReceiver = (
 
 const isDirectNamedReactHook = (
   callee: EsTreeNode,
-  name: "useEffect" | "useCallback",
+  name: "useEffect" | "useCallback" | "useRef",
   context: RuleContext,
 ): boolean => {
   if (
@@ -8472,6 +10541,573 @@ const hasDirectMemoizedUnaryListenerCleanup = (
   return hasClosedUnaryListenerReceiver(addition, removal, context);
 };
 
+const hasSynchronousDisposerSlotCleanup = (
+  callback: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  context: RuleContext,
+): boolean => {
+  if (
+    usage.kind !== "timer" ||
+    !isFunctionLike(callback) ||
+    callback.async ||
+    callback.generator ||
+    !isNodeOfType(callback.body, "BlockStatement")
+  ) {
+    return false;
+  }
+  const effectCall = callback.parent;
+  if (
+    !isNodeOfType(effectCall, "CallExpression") ||
+    effectCall.optional ||
+    effectCall.arguments[0] !== callback ||
+    !isReactApiCall(effectCall, "useEffect", context.scopes, { resolveNamedAliases: true })
+  ) {
+    return false;
+  }
+  const [storageDeclaration, invocationStatement, cleanupReturn, ...otherStatements] =
+    callback.body.body;
+  if (
+    otherStatements.length > 0 ||
+    !isNodeOfType(storageDeclaration, "VariableDeclaration") ||
+    storageDeclaration.kind !== "let" ||
+    !isNodeOfType(invocationStatement, "ExpressionStatement") ||
+    !isNodeOfType(cleanupReturn, "ReturnStatement") ||
+    !cleanupReturn.argument
+  ) {
+    return false;
+  }
+  const [storage, ...otherDeclarations] = storageDeclaration.declarations;
+  const initializer = storage?.init ? stripParenExpression(storage.init) : null;
+  if (
+    otherDeclarations.length > 0 ||
+    !isNodeOfType(storage?.id, "Identifier") ||
+    !isFunctionLike(initializer) ||
+    initializer.async ||
+    initializer.generator ||
+    initializer.params.length > 0 ||
+    !isNodeOfType(initializer.body, "BlockStatement") ||
+    initializer.body.body.length > 0
+  ) {
+    return false;
+  }
+  const invocationExpression = stripParenExpression(invocationStatement.expression);
+  const invocation =
+    isNodeOfType(invocationExpression, "UnaryExpression") &&
+    invocationExpression.operator === "void"
+      ? stripParenExpression(invocationExpression.argument)
+      : invocationExpression;
+  if (
+    !isNodeOfType(invocation, "CallExpression") ||
+    invocation.optional ||
+    invocation.arguments.length > 0
+  ) {
+    return false;
+  }
+  const owner = stripParenExpression(invocation.callee);
+  if (
+    !isNodeOfType(owner, "ArrowFunctionExpression") ||
+    !owner.async ||
+    owner.params.length > 0 ||
+    !isNodeOfType(owner.body, "BlockStatement")
+  ) {
+    return false;
+  }
+  const [allocation, publication, suspension, ...laterStatements] = owner.body.body;
+  if (
+    laterStatements.length > 0 ||
+    !isNodeOfType(allocation, "VariableDeclaration") ||
+    allocation.kind !== "const" ||
+    !isNodeOfType(publication, "ExpressionStatement") ||
+    !isNodeOfType(suspension, "ExpressionStatement") ||
+    !isNodeOfType(stripParenExpression(suspension.expression), "AwaitExpression")
+  ) {
+    return false;
+  }
+  const [handle, ...otherHandles] = allocation.declarations;
+  const assignment = stripParenExpression(publication.expression);
+  if (
+    otherHandles.length > 0 ||
+    !isNodeOfType(handle?.id, "Identifier") ||
+    !handle.init ||
+    stripParenExpression(handle.init) !== usage.node ||
+    !isNodeOfType(usage.node, "CallExpression") ||
+    usage.node.optional ||
+    !isNodeOfType(usage.node.callee, "Identifier") ||
+    getNativeTimerCallee(usage.node.callee, context.scopes) === null ||
+    !isNodeOfType(assignment, "AssignmentExpression") ||
+    assignment.operator !== "=" ||
+    !isNodeOfType(assignment.left, "Identifier")
+  ) {
+    return false;
+  }
+  const [timerCallback, delay, ...extraArguments] = usage.node.arguments;
+  if (
+    !isFunctionLike(timerCallback) ||
+    !isNodeOfType(delay, "Literal") ||
+    typeof delay.value !== "number" ||
+    !Number.isFinite(delay.value) ||
+    extraArguments.length > 0
+  ) {
+    return false;
+  }
+  const disposer = stripParenExpression(assignment.right);
+  const cleanup = stripParenExpression(cleanupReturn.argument);
+  if (
+    !isNodeOfType(disposer, "ArrowFunctionExpression") ||
+    disposer.async ||
+    disposer.params.length > 0 ||
+    !isNodeOfType(cleanup, "ArrowFunctionExpression") ||
+    cleanup.async ||
+    cleanup.params.length > 0
+  ) {
+    return false;
+  }
+  const releaseCall = stripParenExpression(disposer.body);
+  const cleanupCall = stripParenExpression(cleanup.body);
+  if (
+    !isNodeOfType(releaseCall, "CallExpression") ||
+    releaseCall.optional ||
+    !isNodeOfType(releaseCall.callee, "Identifier") ||
+    !context.scopes.isGlobalReference(releaseCall.callee) ||
+    !TIMER_CLEANUP_CALLEE_NAMES.has(releaseCall.callee.name) ||
+    releaseCall.arguments.length !== 1 ||
+    !isNodeOfType(cleanupCall, "CallExpression") ||
+    cleanupCall.optional ||
+    cleanupCall.arguments.length > 0 ||
+    !isNodeOfType(cleanupCall.callee, "Identifier")
+  ) {
+    return false;
+  }
+  const storageSymbol = context.scopes.symbolFor(storage.id);
+  const handleSymbol = context.scopes.symbolFor(handle.id);
+  if (
+    !storageSymbol ||
+    !handleSymbol ||
+    storageSymbol.kind !== "let" ||
+    handleSymbol.kind !== "const" ||
+    context.scopes.symbolFor(assignment.left) !== storageSymbol ||
+    context.scopes.symbolFor(cleanupCall.callee) !== storageSymbol ||
+    !storageSymbol.references.every(
+      (reference) =>
+        reference.identifier === assignment.left || reference.identifier === cleanupCall.callee,
+    ) ||
+    !handleSymbol.references.every((reference) =>
+      releaseCall.arguments.some((argument) => argument === reference.identifier),
+    )
+  ) {
+    return false;
+  }
+  let hasDirectEval = false;
+  walkAst(callback, (child) => {
+    if (hasDirectEval) return false;
+    if (!isNodeOfType(child, "CallExpression")) return;
+    const callee = stripParenExpression(child.callee);
+    if (isNodeOfType(callee, "Identifier") && callee.name === "eval") hasDirectEval = true;
+  });
+  return !hasDirectEval && doesReleaseCallMatchUsage(releaseCall, usage, context);
+};
+
+const ALTERNATE_REACT_NATIVE_RUNTIME_PACKAGES = [
+  "react-native-web",
+  "react-native-windows",
+  "react-native-macos",
+  "@callstack/react-native-visionos",
+];
+
+const hasStockNativeBackHandlerPackage = (context: RuleContext): boolean => {
+  if (!context.filename || classifyReactNativeFileTarget(context) !== "react-native") return false;
+  const manifest = readNearestPackageManifest(context.filename);
+  const declaredVersion = manifest?.dependencies?.["react-native"];
+  if (typeof declaredVersion !== "string") return false;
+  const version = parsePackageVersion(declaredVersion.trim());
+  return Boolean(
+    manifest &&
+    version &&
+    version.major === 0 &&
+    version.minor >= 65 &&
+    !version.isPrerelease &&
+    !ALTERNATE_REACT_NATIVE_RUNTIME_PACKAGES.some((name) => declaresDependency(manifest, name)),
+  );
+};
+
+const hasExclusiveBackHandlerImport = (
+  provider: SymbolDescriptor,
+  context: RuleContext,
+): boolean => {
+  const program = context.scopes.rootScope.node;
+  let hasAlternativeProviderAccess = false;
+  walkAst(program, (node) => {
+    if (hasAlternativeProviderAccess) return false;
+    if (isNodeOfType(node, "ImportDeclaration") && typeof node.source.value === "string") {
+      if (node.source.value.startsWith("react-native/Libraries/Utilities/BackHandler")) {
+        hasAlternativeProviderAccess = true;
+      } else if (node.source.value === "react-native") {
+        hasAlternativeProviderAccess = node.specifiers.some(
+          (specifier) =>
+            specifier !== provider.declarationNode &&
+            (!isNodeOfType(specifier, "ImportSpecifier") ||
+              getImportedName(specifier) === "BackHandler"),
+        );
+      }
+    }
+    if (isNodeOfType(node, "ImportExpression") || isNodeOfType(node, "TSImportEqualsDeclaration")) {
+      hasAlternativeProviderAccess = true;
+    }
+    if (isNodeOfType(node, "CallExpression")) {
+      const callee = getCalleeName(node);
+      if (callee === "eval" || callee === "require") hasAlternativeProviderAccess = true;
+    }
+  });
+  return !hasAlternativeProviderAccess;
+};
+
+const doesDirectBackHandlerRemoveReleaseUsage = (
+  cleanupReturn: EsTreeNodeOfType<"ReturnStatement">,
+  callback: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  context: RuleContext,
+): boolean => {
+  if (
+    usage.kind !== "subscribe" ||
+    usage.registrationVerbName !== "addEventListener" ||
+    !isNodeOfType(usage.node, "CallExpression") ||
+    usage.node.optional ||
+    usage.node.arguments.length !== 2 ||
+    !isFunctionLike(callback) ||
+    cleanupReturn.parent !== callback.body
+  ) {
+    return false;
+  }
+  const callbackRoot = findTransparentExpressionRoot(callback);
+  const effectCall = callbackRoot.parent;
+  if (
+    !isNodeOfType(effectCall, "CallExpression") ||
+    effectCall.arguments[0] !== callbackRoot ||
+    !isReactApiCall(effectCall, "useEffect", context.scopes, { resolveNamedAliases: true })
+  ) {
+    return false;
+  }
+
+  const registration = findTransparentExpressionRoot(usage.node);
+  const declarator = registration.parent;
+  const declaration = declarator?.parent;
+  if (
+    !isNodeOfType(declarator, "VariableDeclarator") ||
+    !isNodeOfType(declaration, "VariableDeclaration") ||
+    declaration.parent !== callback.body ||
+    declaration.declarations.length !== 1 ||
+    !isNodeOfType(callback.body, "BlockStatement") ||
+    callback.body.body.at(-2) !== declaration ||
+    callback.body.body.at(-1) !== cleanupReturn
+  ) {
+    return false;
+  }
+
+  const returnedMember = cleanupReturn.argument
+    ? stripParenExpression(cleanupReturn.argument)
+    : null;
+  if (
+    !isNodeOfType(returnedMember, "MemberExpression") ||
+    returnedMember.optional ||
+    returnedMember.computed ||
+    !isNodeOfType(returnedMember.property, "Identifier") ||
+    returnedMember.property.name !== "remove" ||
+    !isNodeOfType(returnedMember.object, "Identifier")
+  ) {
+    return false;
+  }
+  const handle = context.scopes.symbolFor(returnedMember.object);
+  const program = context.scopes.rootScope.node;
+  if (
+    !handle ||
+    handle.declarationNode !== declarator ||
+    getDirectConstInitializer(handle) !== registration ||
+    handle.references.length !== 1 ||
+    handle.references[0]?.identifier !== returnedMember.object ||
+    !hasCompleteSymbolReferences(handle, program, context.scopes)
+  ) {
+    return false;
+  }
+
+  const callee = stripParenExpression(usage.node.callee);
+  const event = stripParenExpression(usage.node.arguments[0]);
+  if (
+    !isNodeOfType(callee, "MemberExpression") ||
+    callee.optional ||
+    callee.computed ||
+    !isNodeOfType(callee.property, "Identifier") ||
+    callee.property.name !== "addEventListener" ||
+    !isNodeOfType(callee.object, "Identifier") ||
+    !isNodeOfType(event, "Literal") ||
+    event.value !== "hardwareBackPress"
+  ) {
+    return false;
+  }
+  const receiver = context.scopes.symbolFor(callee.object);
+  if (
+    !receiver ||
+    !isNodeOfType(receiver.declarationNode, "ImportSpecifier") ||
+    receiver.references.length !== 1 ||
+    receiver.references[0]?.identifier !== callee.object ||
+    getValueImportSource(receiver) !== "react-native" ||
+    getImportedName(receiver.declarationNode) !== "BackHandler" ||
+    !hasCompleteSymbolReferences(receiver, program, context.scopes)
+  ) {
+    return false;
+  }
+
+  // Stock BackHandler returns a remover that captures its listener by closure.
+  return (
+    hasStockNativeBackHandlerPackage(context) && hasExclusiveBackHandlerImport(receiver, context)
+  );
+};
+
+const doesBranchAssignedMediaCleanupReleaseUsage = (
+  callback: EsTreeNode,
+  returnStatement: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  context: RuleContext,
+): boolean => {
+  if (
+    !isClosedReactMediaEffect(callback, context.scopes) ||
+    !isNodeOfType(callback.body, "BlockStatement") ||
+    !isNodeOfType(returnStatement, "ReturnStatement") ||
+    !returnStatement.argument ||
+    usage.kind !== "subscribe" ||
+    !["addEventListener", "addListener"].includes(usage.registrationVerbName ?? "") ||
+    !isNodeOfType(usage.node, "CallExpression") ||
+    findEnclosingFunction(usage.node) !== callback
+  )
+    return false;
+  const statements = callback.body.body;
+  const branch = statements.at(-2);
+  const returned = stripParenExpression(returnStatement.argument);
+  if (
+    statements.at(-1) !== returnStatement ||
+    !isNodeOfType(returned, "Identifier") ||
+    !isNodeOfType(branch, "IfStatement")
+  )
+    return false;
+  const slot = context.scopes.symbolFor(returned);
+  if (
+    !slot ||
+    slot.kind !== "let" ||
+    slot.initializer ||
+    !isNodeOfType(slot.declarationNode, "VariableDeclarator") ||
+    !isNodeOfType(slot.declarationNode.parent, "VariableDeclaration") ||
+    slot.declarationNode.parent.parent !== callback.body ||
+    !hasCompleteSymbolReferences(slot, context.scopes.rootScope.node, context.scopes)
+  )
+    return false;
+  const registrationCallee = stripParenExpression(usage.node.callee);
+  if (
+    !isNodeOfType(registrationCallee, "MemberExpression") ||
+    !isPlainMediaListenerCall(usage.registrationVerbName ?? "", usage.node, context.scopes) ||
+    !isNodeOfType(registrationCallee.object, "Identifier")
+  )
+    return false;
+  const receiver = context.scopes.symbolFor(registrationCallee.object);
+  const acquisition =
+    receiver?.kind === "const" ? resolveStableValue(registrationCallee.object, context) : null;
+  if (
+    !acquisition ||
+    !isClosedDirectMatchMediaCall(acquisition, context.scopes, isPlainMediaListenerCall)
+  )
+    return false;
+  // A closed branch pair carries its cleanup value to one final return. Never
+  // merge unrelated assignments into the general stable-value resolver.
+  const assignments: EsTreeNode[] = [];
+  let matchingAssignment: EsTreeNode | null = null;
+  let currentBranch: EsTreeNode | null | undefined = branch;
+  while (currentBranch) {
+    if (
+      !isNodeOfType(currentBranch, "IfStatement") ||
+      !isNodeOfType(currentBranch.consequent, "BlockStatement") ||
+      currentBranch.consequent.body.length !== 2
+    )
+      return false;
+    const [registrationStatement, assignmentStatement] = currentBranch.consequent.body;
+    if (
+      !isNodeOfType(registrationStatement, "ExpressionStatement") ||
+      !isNodeOfType(registrationStatement.expression, "CallExpression") ||
+      !isNodeOfType(assignmentStatement, "ExpressionStatement") ||
+      !isNodeOfType(assignmentStatement.expression, "AssignmentExpression")
+    )
+      return false;
+    const assignment = assignmentStatement.expression;
+    const target = stripParenExpression(assignment.left);
+    const cleanup = stripParenExpression(assignment.right);
+    if (
+      assignment.operator !== "=" ||
+      !isNodeOfType(target, "Identifier") ||
+      context.scopes.symbolFor(target) !== slot ||
+      !isNodeOfType(cleanup, "ArrowFunctionExpression") ||
+      cleanup.async ||
+      cleanup.params.length !== 0 ||
+      !isNodeOfType(cleanup.body, "CallExpression")
+    )
+      return false;
+    assignments.push(assignment);
+    if (registrationStatement.expression === usage.node) {
+      if (
+        !isPlainMediaListenerCall(
+          usage.registrationVerbName === "addListener" ? "removeListener" : "removeEventListener",
+          cleanup.body,
+          context.scopes,
+        ) ||
+        !doesCleanupFunctionReleaseUsage(cleanup, usage, context, new Set(), new Map(), true)
+      )
+        return false;
+      matchingAssignment = assignment;
+    }
+    currentBranch = currentBranch.alternate;
+  }
+  if (!matchingAssignment || slot.references.length !== assignments.length + 1) return false;
+  const assignedTargets = new Set<EsTreeNode>(
+    assignments.flatMap((assignment) =>
+      isNodeOfType(assignment, "AssignmentExpression") ? [assignment.left] : [],
+    ),
+  );
+  if (
+    !slot.references.every(
+      (reference) =>
+        reference.identifier === returned ||
+        (assignedTargets.has(reference.identifier) &&
+          findEnclosingFunction(reference.identifier) === callback),
+    )
+  )
+    return false;
+  return (
+    doMatchingNodesCoverEveryPathAfterUsage(usage.node, [matchingAssignment], context) &&
+    doMatchingNodesCoverEveryPathAfterUsage(matchingAssignment, [returnStatement], context)
+  );
+};
+
+const readOwnedContextualListenerVisit = (
+  traversal: EsTreeNode,
+  verb: "on" | "off",
+  context: RuleContext,
+) => {
+  if (
+    !isNodeOfType(traversal, "CallExpression") ||
+    traversal.optional ||
+    traversal.arguments.length !== 1
+  )
+    return null;
+  const traversalMethod = stripParenExpression(traversal.callee);
+  const visitor = traversal.arguments[0];
+  if (
+    !isNodeOfType(traversalMethod, "MemberExpression") ||
+    traversalMethod.optional ||
+    traversalMethod.computed ||
+    getStaticPropertyKeyName(traversalMethod) !== "forEach" ||
+    !isNodeOfType(traversalMethod.object, "Identifier") ||
+    !isNodeOfType(visitor, "ArrowFunctionExpression") ||
+    visitor.params.length !== 1 ||
+    !isNodeOfType(visitor.params[0], "Identifier")
+  )
+    return null;
+  const visit = getSingleInlineArrowExpression(visitor);
+  if (!isNodeOfType(visit, "CallExpression") || visit.optional || visit.arguments.length !== 3)
+    return null;
+  const method = stripParenExpression(visit.callee);
+  const [event, handler, receiverArgument] = visit.arguments;
+  const item = context.scopes.symbolFor(visitor.params[0]);
+  if (
+    !item ||
+    item.references.length !== 2 ||
+    !isNodeOfType(method, "MemberExpression") ||
+    method.computed ||
+    method.optional ||
+    getStaticPropertyKeyName(method) !== verb ||
+    !isNodeOfType(method.object, "Identifier") ||
+    context.scopes.symbolFor(method.object) !== item ||
+    !isNodeOfType(receiverArgument, "Identifier") ||
+    context.scopes.symbolFor(receiverArgument) !== item ||
+    !isNodeOfType(event, "Literal") ||
+    typeof event.value !== "string" ||
+    !isNodeOfType(handler, "Identifier")
+  )
+    return null;
+  return { collection: traversalMethod.object, event: event.value, handler, visit };
+};
+
+const hasPairedPrivateContextualCollection = (
+  callback: EsTreeNode,
+  registration: EsTreeNode,
+  context: RuleContext,
+): boolean => {
+  if (
+    !isNodeOfType(callback, "ArrowFunctionExpression") ||
+    callback.async ||
+    callback.params.length ||
+    !isNodeOfType(callback.body, "BlockStatement")
+  )
+    return false;
+  const effect = callback.parent;
+  const statements = callback.body.body;
+  if (hasUsingDeclaration(statements)) return false;
+  const start = statements.at(-2);
+  const returned = statements.at(-1);
+  if (
+    !isNodeOfType(effect, "CallExpression") ||
+    effect.arguments[0] !== callback ||
+    !isDirectNamedReactApiCall(effect, EFFECT_HOOK_NAMES, context.scopes) ||
+    !isNodeOfType(start, "ExpressionStatement") ||
+    !isNodeOfType(returned, "ReturnStatement") ||
+    !isNodeOfType(returned.argument, "ArrowFunctionExpression") ||
+    returned.argument.params.length
+  )
+    return false;
+  const acquired = readOwnedContextualListenerVisit(start.expression, "on", context);
+  if (acquired?.visit !== registration) return false;
+  const traversal = getSingleInlineArrowExpression(returned.argument);
+  const release = traversal ? readOwnedContextualListenerVisit(traversal, "off", context) : null;
+  if (!release || acquired.event !== release.event) return false;
+  const root = context.scopes.rootScope.node;
+  const collection = context.scopes.symbolFor(acquired.collection);
+  const handler = context.scopes.symbolFor(acquired.handler);
+  const values = collection ? getDirectConstInitializer(collection) : null;
+  if (
+    !collection ||
+    context.scopes.symbolFor(release.collection) !== collection ||
+    !isNodeOfType(values, "ArrayExpression") ||
+    !values.elements.length ||
+    findEnclosingFunction(collection.declarationNode) !== callback ||
+    !hasCompleteSymbolReferences(collection, root, context.scopes) ||
+    collection.references.length !== 2 ||
+    !handler ||
+    context.scopes.symbolFor(release.handler) !== handler ||
+    !isFunctionLike(getDirectConstInitializer(handler)) ||
+    findEnclosingFunction(handler.declarationNode) !== callback ||
+    !hasCompleteSymbolReferences(handler, root, context.scopes) ||
+    handler.references.length !== 2
+  )
+    return false;
+  if (
+    !values.elements.every((item) => {
+      if (!isNodeOfType(item, "Identifier")) return false;
+      const receiver = context.scopes.symbolFor(item);
+      return (
+        receiver &&
+        receiver.references.length === 1 &&
+        findEnclosingFunction(receiver.declarationNode) === callback &&
+        hasCompleteSymbolReferences(receiver, root, context.scopes) &&
+        hasClosedPairOfSetListenerMethods(receiver, callback, context, 1)
+      );
+    })
+  )
+    return false;
+  const collectionKey = resolveExpressionKey(acquired.collection, context);
+  return Boolean(
+    collectionKey &&
+    findDirectExhaustiveForEachCleanupFunction(release.visit, new Set([collectionKey]), context) ===
+      returned.argument &&
+    hasClosedReactSetRuntime(context) &&
+    hasStockReactStateProvider(context),
+  );
+};
+
 const effectHasCleanupForUsage = (
   callback: EsTreeNode,
   usage: SubscribeLikeUsage,
@@ -8482,6 +11118,13 @@ const effectHasCleanupForUsage = (
     return false;
   }
   if (callback.async) return false;
+  if (
+    usage.registrationVerbName === "listen" &&
+    isNodeOfType(usage.node, "CallExpression") &&
+    hasReturnedOwnedHistoryListener(callback, usage.node, context)
+  ) {
+    return true;
+  }
   if (usage.kind === "timer" && isNodeOfType(usage.node, "CallExpression")) {
     const callbackRoot = findTransparentExpressionRoot(callback);
     const callbackConsumer = callbackRoot.parent;
@@ -8494,13 +11137,24 @@ const effectHasCleanupForUsage = (
       return true;
     }
   }
+  if (hasSynchronousDisposerSlotCleanup(callback, usage, context)) {
+    return true;
+  }
   if (
     usage.kind === "subscribe" &&
     usage.registrationVerbName === "on" &&
-    hasDisposedMapboxLoadListener(callback, usage.node, context)
+    (hasDisposedMapboxLoadListener(callback, usage.node, context) ||
+      hasPairedPrivateContextualCollection(callback, usage.node, context))
   ) {
     return true;
   }
+  if (
+    usage.kind === "timer" &&
+    usage.registrationVerbName === "setTimeout" &&
+    isEffectOwnedInlineTimerArrayCovered(callback, usage.node, context) &&
+    !hasTimerCallbackResourceUsage(usage.node, context)
+  )
+    return true;
   const usageCallee = isNodeOfType(usage.node, "CallExpression")
     ? stripParenExpression(usage.node.callee)
     : null;
@@ -8509,7 +11163,9 @@ const effectHasCleanupForUsage = (
     hasLogicalReceiverOrigin(usageCallee.object, context.scopes);
   if (
     !hasLogicalReceiver &&
-    (cleanupRegistryReleasesUsage(callback, usage, context) ||
+    (hasReturnedEffectLocalAllocatorCleanup(callback, usage, context) ||
+      doesFocusEffectForwardNestedTimerCleanup(callback, usage, context) ||
+      cleanupRegistryReleasesUsage(callback, usage, context) ||
       symmetricForEachListenerCleanupReleasesUsage(callback, usage, context) ||
       hasReturnedObserverDisconnect(callback, usage, context, allUsages) ||
       hasEffectLocalStoredDisposerCleanup(callback, usage, context) ||
@@ -8545,6 +11201,13 @@ const effectHasCleanupForUsage = (
   if (!isNodeOfType(callback.body, "BlockStatement")) {
     return callback.body === usage.node && isKnownCallableSubscriptionResult(usage, context);
   }
+  if (
+    usage.registrationVerbName === "addEventListener" &&
+    isNodeOfType(usage.node, "CallExpression") &&
+    hasCleanedUpTimeoutListener(callback.body, usage.node, context)
+  ) {
+    return true;
+  }
   const usageExpression = findTransparentExpressionRoot(usage.node);
   const usageAssignment = usageExpression.parent;
   const assignedHandleSymbol =
@@ -8579,7 +11242,10 @@ const effectHasCleanupForUsage = (
     }
     const returnedValue = child.argument ? stripParenExpression(child.argument) : null;
     if (!returnedValue) return;
-    if (doesBoundCleanupReleaseUsage(returnedValue, usage, context)) {
+    if (
+      doesBoundCleanupReleaseUsage(returnedValue, usage, context) ||
+      doesDirectBackHandlerRemoveReleaseUsage(child, callback, usage, context)
+    ) {
       matchingCleanupReturns.push(child);
       return;
     }
@@ -8605,7 +11271,11 @@ const effectHasCleanupForUsage = (
         return;
       }
       const returnedSymbol = context.scopes.symbolFor(returnedValue);
-      if (!returnedSymbol?.initializer) return;
+      if (!returnedSymbol?.initializer) {
+        if (doesBranchAssignedMediaCleanupReleaseUsage(callback, child, usage, context))
+          matchingCleanupReturns.push(child);
+        return;
+      }
     }
     const cleanupFunction = resolveStableValue(returnedValue, context);
     if (cleanupFunction && doesBoundCleanupReleaseUsage(cleanupFunction, usage, context)) {
@@ -8675,18 +11345,49 @@ const hasClosedDomListenerRuntime = (
   registrationReceiver: EsTreeNode,
   cleanupReceiver: EsTreeNode,
   context: RuleContext,
+  runtime: "legacy" | "dom" | "dom-and-array" = "legacy",
 ): boolean => {
+  const checkReflectiveAccess = runtime !== "legacy";
   let closed = true;
   walkAst(context.scopes.rootScope.node, (node) => {
     if (!closed || node === registrationReceiver || node === cleanupReceiver) return false;
-    const dependency = getRuntimeStaticDependencySource(node);
+    const dependency =
+      (isNodeOfType(node, "ImportDeclaration") && node.importKind !== "type") ||
+      ((isNodeOfType(node, "ExportNamedDeclaration") ||
+        isNodeOfType(node, "ExportAllDeclaration")) &&
+        node.exportKind !== "type")
+        ? node.source?.value
+        : undefined;
     if (
-      (dependency !== null && dependency !== "react") ||
+      (dependency != null && dependency !== "react") ||
+      isNodeOfType(node, "WithStatement") ||
       isNodeOfType(node, "ImportExpression") ||
       (isNodeOfType(node, "TSImportEqualsDeclaration") && node.importKind !== "type")
     ) {
       closed = false;
       return false;
+    }
+    if (
+      isNodeOfType(node, "MemberExpression") ||
+      (checkReflectiveAccess &&
+        isNodeOfType(node, "Property") &&
+        isNodeOfType(node.parent, "ObjectPattern"))
+    ) {
+      const member = getStaticPropertyKeyName(node, { allowComputedString: true });
+      if (
+        ((member === null || member === "addEventListener" || member === "removeEventListener") &&
+          isWithinAssignmentTarget(node)) ||
+        (checkReflectiveAccess &&
+          (member === null ||
+            member === "__proto__" ||
+            member === "prototype" ||
+            member === "constructor" ||
+            member === "__defineGetter__" ||
+            member === "__defineSetter__"))
+      ) {
+        closed = false;
+        return false;
+      }
     }
     if (isNodeOfType(node, "ImportDeclaration") && dependency === "react") {
       closed = node.specifiers.every(
@@ -8696,7 +11397,9 @@ const hasClosedDomListenerRuntime = (
     }
     if (
       isNodeOfType(node, "Identifier") &&
-      DOM_LISTENER_RUNTIME_GLOBALS.has(node.name) &&
+      (DOM_LISTENER_RUNTIME_GLOBALS.has(node.name) ||
+        (checkReflectiveAccess && (node.name === "Object" || node.name === "Reflect")) ||
+        (runtime === "dom-and-array" && node.name === "Array")) &&
       context.scopes.isGlobalReference(node)
     ) {
       closed = false;
@@ -8704,6 +11407,133 @@ const hasClosedDomListenerRuntime = (
     }
   });
   return closed;
+};
+
+const hasTimerCallbackResourceUsage = (node: EsTreeNode, context: RuleContext): boolean => {
+  if (!isNodeOfType(node, "CallExpression")) return true;
+  const [callback] = node.arguments;
+  if (!isFunctionLike(callback)) return true;
+  const checkedFunctions = new Set<EsTreeNode>();
+  let hasResourceUsage = false;
+  walkAst(callback, (child) => {
+    if (hasResourceUsage) return false;
+    if (!isFunctionLike(child)) return;
+    for (const invoked of collectSynchronouslyInvokedLocalFunctions(child, context.scopes)) {
+      if (checkedFunctions.has(invoked)) continue;
+      checkedFunctions.add(invoked);
+      if (findSubscribeLikeUsages(invoked, context).length === 0) continue;
+      hasResourceUsage = true;
+      return false;
+    }
+  });
+  return hasResourceUsage;
+};
+
+const getOnlyCleanupCall = (cleanup: EsTreeNode, parameterCount = 0) => {
+  if (
+    !isFunctionLike(cleanup) ||
+    cleanup.async ||
+    cleanup.generator ||
+    cleanup.params.length !== parameterCount
+  ) {
+    return null;
+  }
+  if (!isNodeOfType(cleanup.body, "BlockStatement")) return stripParenExpression(cleanup.body);
+  const [statement] = cleanup.body.body;
+  return cleanup.body.body.length === 1 && isNodeOfType(statement, "ExpressionStatement")
+    ? stripParenExpression(statement.expression)
+    : null;
+};
+
+const hasMatchingNativeListenerDisposer = (
+  registration: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  context: RuleContext,
+  mapping?: {
+    effectCallback: EsTreeNode;
+    eventParameter: EsTreeNodeOfType<"Identifier">;
+  },
+): boolean => {
+  const eventParameter = mapping?.eventParameter;
+  if (
+    usage.kind !== "subscribe" ||
+    usage.registrationVerbName !== "addEventListener" ||
+    !isFunctionLike(registration) ||
+    registration.async ||
+    registration.generator ||
+    registration.params.length !== (eventParameter ? 1 : 0) ||
+    !isNodeOfType(registration.body, "BlockStatement") ||
+    registration.body.body.length !== 2
+  ) {
+    return false;
+  }
+  const [setup, returned] = registration.body.body;
+  const add = usage.node;
+  const remove =
+    isNodeOfType(returned, "ReturnStatement") && returned.argument
+      ? getOnlyCleanupCall(stripParenExpression(returned.argument))
+      : null;
+  if (
+    !isNodeOfType(setup, "ExpressionStatement") ||
+    stripParenExpression(setup.expression) !== add ||
+    !isNodeOfType(add, "CallExpression") ||
+    !isNodeOfType(remove, "CallExpression") ||
+    add.optional ||
+    remove.optional ||
+    !isNodeOfType(add.callee, "MemberExpression") ||
+    !isNodeOfType(remove.callee, "MemberExpression") ||
+    add.callee.optional ||
+    remove.callee.optional ||
+    getStaticPropertyKeyName(remove.callee) !== "removeEventListener"
+  ) {
+    return false;
+  }
+  const receiver = add.callee.object;
+  const cleanupReceiver = remove.callee.object;
+  const [event, handler, capture] = add.arguments;
+  const [cleanupEvent, cleanupHandler, cleanupCapture] = remove.arguments;
+  const captureValue = (value: EsTreeNode | undefined) =>
+    value === undefined
+      ? false
+      : isNodeOfType(value, "Literal") && typeof value.value === "boolean"
+        ? value.value
+        : null;
+  const matchesEvent = eventParameter
+    ? isNodeOfType(event, "Identifier") &&
+      isNodeOfType(cleanupEvent, "Identifier") &&
+      context.scopes.symbolFor(event)?.bindingIdentifier === eventParameter &&
+      context.scopes.symbolFor(cleanupEvent)?.bindingIdentifier === eventParameter
+    : isNodeOfType(event, "Literal") &&
+      typeof event.value === "string" &&
+      isNodeOfType(cleanupEvent, "Literal") &&
+      event.value === cleanupEvent.value;
+  const owner = findEnclosingFunction(mapping?.effectCallback ?? registration);
+  const listener = isNodeOfType(handler, "Identifier") ? context.scopes.symbolFor(handler) : null;
+  return (
+    isNodeOfType(receiver, "Identifier") &&
+    (receiver.name === "window" || receiver.name === "document") &&
+    context.scopes.isGlobalReference(receiver) &&
+    isNodeOfType(cleanupReceiver, "Identifier") &&
+    receiver.name === cleanupReceiver.name &&
+    context.scopes.isGlobalReference(cleanupReceiver) &&
+    add.arguments.length <= 3 &&
+    remove.arguments.length <= 3 &&
+    matchesEvent &&
+    captureValue(capture) !== null &&
+    captureValue(capture) === captureValue(cleanupCapture) &&
+    isNodeOfType(handler, "Identifier") &&
+    listener?.kind === "const" &&
+    isNodeOfType(cleanupHandler, "Identifier") &&
+    context.scopes.symbolFor(cleanupHandler) === listener &&
+    !!owner &&
+    isClosedLocalListenerHandler(handler, owner, context) &&
+    hasClosedDomListenerRuntime(
+      receiver,
+      cleanupReceiver,
+      context,
+      eventParameter ? "dom-and-array" : "dom",
+    )
+  );
 };
 
 const isClosedLocalListenerHandler = (
@@ -8878,6 +11708,704 @@ const hasReturnedLocalListenerCleanup = (
   });
 };
 
+const getInlineNamedReactEffect = (
+  callback: EsTreeNode,
+  context: RuleContext,
+): EsTreeNodeOfType<"CallExpression"> | null => {
+  const effect = findTransparentExpressionRoot(callback).parent;
+  return isNodeOfType(effect, "CallExpression") &&
+    !effect.optional &&
+    isNodeOfType(effect.callee, "Identifier") &&
+    isNodeOfType(context.scopes.symbolFor(effect.callee)?.declarationNode, "ImportSpecifier") &&
+    resolveImportedApiReference(effect.callee, context.scopes)?.source === "react" &&
+    !!effect.arguments[0] &&
+    stripParenExpression(effect.arguments[0]) === callback
+    ? effect
+    : null;
+};
+
+const getPrivateArrayOfEventNames = (
+  receiver: EsTreeNode,
+  effectBody: EsTreeNodeOfType<"BlockStatement">,
+  context: RuleContext,
+): EsTreeNodeOfType<"ArrayExpression"> | null => {
+  let input = stripParenExpression(receiver);
+  if (isNodeOfType(input, "Identifier")) {
+    const binding = context.scopes.symbolFor(input);
+    if (
+      binding?.kind !== "const" ||
+      binding.declarationNode.parent?.parent !== effectBody ||
+      !isNodeOfType(binding.declarationNode, "VariableDeclarator") ||
+      binding.declarationNode.id !== binding.bindingIdentifier ||
+      !binding.initializer ||
+      binding.references.length !== 1 ||
+      binding.references[0].identifier !== input ||
+      !hasCompleteSymbolReferences(binding, context.scopes.rootScope.node, context.scopes)
+    ) {
+      return null;
+    }
+    input = stripParenExpression(binding.initializer);
+  }
+  return isNodeOfType(input, "ArrayExpression") &&
+    input.elements.length > 0 &&
+    input.elements.every(
+      (element) => isNodeOfType(element, "Literal") && typeof element.value === "string",
+    )
+    ? input
+    : null;
+};
+
+const getNativeListenerDisposerReplayRead = (
+  cleanup: EsTreeNode,
+  context: RuleContext,
+): EsTreeNodeOfType<"Identifier"> | null => {
+  const replay = getOnlyCleanupCall(stripParenExpression(cleanup));
+  if (
+    !isNodeOfType(replay, "CallExpression") ||
+    replay.optional ||
+    replay.arguments.length !== 1 ||
+    !isNodeOfType(replay.callee, "MemberExpression") ||
+    replay.callee.optional ||
+    getStaticPropertyKeyName(replay.callee) !== "forEach" ||
+    !isNodeOfType(replay.callee.object, "Identifier")
+  ) {
+    return null;
+  }
+  const [visit] = replay.arguments;
+  if (!isFunctionLike(visit)) return null;
+  const [dispose] = visit.params;
+  const call = getOnlyCleanupCall(visit, 1);
+  return isNodeOfType(dispose, "Identifier") &&
+    isNodeOfType(call, "CallExpression") &&
+    !call.optional &&
+    call.arguments.length === 0 &&
+    isNodeOfType(call.callee, "Identifier") &&
+    context.scopes.symbolFor(call.callee)?.bindingIdentifier === dispose
+    ? replay.callee.object
+    : null;
+};
+
+const hasMappedNativeListenerCleanup = (
+  callback: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  context: RuleContext,
+): boolean => {
+  if (
+    usage.kind !== "subscribe" ||
+    usage.registrationVerbName !== "addEventListener" ||
+    !isFunctionLike(callback) ||
+    callback.async ||
+    callback.generator ||
+    callback.params.length !== 0 ||
+    !isNodeOfType(callback.body, "BlockStatement")
+  ) {
+    return false;
+  }
+  const effect = getInlineNamedReactEffect(callback, context);
+  if (!effect || !isCleanupEffectHookCall(effect, context)) return false;
+
+  const declarations = callback.body.body.at(-2);
+  const returnedCleanup = callback.body.body.at(-1);
+  if (
+    !isNodeOfType(declarations, "VariableDeclaration") ||
+    declarations.kind !== "const" ||
+    declarations.declarations.length !== 1 ||
+    !isNodeOfType(returnedCleanup, "ReturnStatement") ||
+    !returnedCleanup.argument
+  ) {
+    return false;
+  }
+  const [declaration] = declarations.declarations;
+  const mappingCall = declaration.init && stripParenExpression(declaration.init);
+  if (
+    !isNodeOfType(declaration.id, "Identifier") ||
+    !isNodeOfType(mappingCall, "CallExpression") ||
+    mappingCall.optional ||
+    mappingCall.arguments.length !== 1 ||
+    !isNodeOfType(mappingCall.callee, "MemberExpression") ||
+    mappingCall.callee.optional ||
+    getStaticPropertyKeyName(mappingCall.callee) !== "map"
+  ) {
+    return false;
+  }
+
+  const map = mappingCall.arguments[0];
+  if (!isNodeOfType(map, "ArrowFunctionExpression")) return false;
+  const event = map.params[0];
+  const resultRead = getNativeListenerDisposerReplayRead(returnedCleanup.argument, context);
+  const result = context.scopes.symbolFor(declaration.id);
+  if (
+    !isNodeOfType(event, "Identifier") ||
+    !resultRead ||
+    !result ||
+    context.scopes.symbolFor(resultRead) !== result ||
+    result.references.length !== 1 ||
+    result.references[0].identifier !== resultRead ||
+    !hasCompleteSymbolReferences(result, context.scopes.rootScope.node, context.scopes) ||
+    !getPrivateArrayOfEventNames(mappingCall.callee.object, callback.body, context) ||
+    callback.body.body.some(
+      (statement) =>
+        isNodeOfType(statement, "VariableDeclaration") &&
+        (statement.kind === "using" || statement.kind === "await using"),
+    ) ||
+    (context.filename && resolveModulePath(context.filename, "react"))
+  ) {
+    return false;
+  }
+  return hasMatchingNativeListenerDisposer(map, usage, context, {
+    effectCallback: callback,
+    eventParameter: event,
+  });
+};
+
+const hasPushedNativeListenerCleanup = (
+  callback: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  context: RuleContext,
+): boolean => {
+  if (
+    usage.kind !== "subscribe" ||
+    usage.registrationVerbName !== "addEventListener" ||
+    !isFunctionLike(callback) ||
+    callback.async ||
+    callback.generator ||
+    callback.params.length !== 0 ||
+    !isNodeOfType(callback.body, "BlockStatement")
+  ) {
+    return false;
+  }
+  const effect = getInlineNamedReactEffect(callback, context);
+  const loop = callback.body.body.at(-2);
+  const returned = callback.body.body.at(-1);
+  if (
+    !effect ||
+    !isCleanupEffectHookCall(effect, context) ||
+    !isNodeOfType(loop, "ForOfStatement") ||
+    loop.await ||
+    !isNodeOfType(loop.left, "VariableDeclaration") ||
+    loop.left.kind !== "const" ||
+    loop.left.declarations.length !== 1 ||
+    !isNodeOfType(returned, "ReturnStatement") ||
+    !returned.argument
+  ) {
+    return false;
+  }
+  const [iteration] = loop.left.declarations;
+  const loopBody = isNodeOfType(loop.body, "BlockStatement") ? loop.body.body : [loop.body];
+  const [statement] = loopBody;
+  const push = isNodeOfType(statement, "ExpressionStatement")
+    ? stripParenExpression(statement.expression)
+    : null;
+  if (
+    !isNodeOfType(iteration.id, "Identifier") ||
+    loopBody.length !== 1 ||
+    !isNodeOfType(push, "CallExpression") ||
+    push.optional ||
+    !isNodeOfType(push.callee, "MemberExpression") ||
+    push.callee.optional ||
+    push.callee.computed ||
+    getStaticPropertyKeyName(push.callee) !== "push" ||
+    !isNodeOfType(push.callee.object, "Identifier") ||
+    push.arguments.length !== 1
+  ) {
+    return false;
+  }
+
+  const invocation = stripParenExpression(push.arguments[0]);
+  if (
+    !isNodeOfType(invocation, "CallExpression") ||
+    invocation.optional ||
+    !isNodeOfType(invocation.callee, "Identifier") ||
+    invocation.arguments.length !== 1 ||
+    !isNodeOfType(invocation.arguments[0], "Identifier") ||
+    context.scopes.symbolFor(invocation.arguments[0])?.bindingIdentifier !== iteration.id
+  ) {
+    return false;
+  }
+  const registration = findEnclosingFunction(usage.node);
+  const helper = context.scopes.symbolFor(invocation.callee);
+  const pushRead = push.callee.object;
+  const result = context.scopes.symbolFor(pushRead);
+  const initial = result ? getDirectConstInitializer(result) : null;
+  const replayRead = getNativeListenerDisposerReplayRead(returned.argument, context);
+  if (
+    !isNodeOfType(registration, "ArrowFunctionExpression") ||
+    !isNodeOfType(registration.params[0], "Identifier") ||
+    !helper ||
+    getDirectConstInitializer(helper) !== registration ||
+    helper.declarationNode.parent?.parent !== callback.body ||
+    helper.references.length !== 1 ||
+    helper.references[0].identifier !== invocation.callee ||
+    !hasCompleteSymbolReferences(helper, context.scopes.rootScope.node, context.scopes) ||
+    !result ||
+    !replayRead ||
+    context.scopes.symbolFor(replayRead) !== result ||
+    result.declarationNode.parent?.parent !== callback.body ||
+    !isNodeOfType(initial, "ArrayExpression") ||
+    initial.elements.length !== 0 ||
+    result.references.length !== 2 ||
+    !result.references.some(({ identifier }) => identifier === pushRead) ||
+    !result.references.some(({ identifier }) => identifier === replayRead) ||
+    !hasCompleteSymbolReferences(result, context.scopes.rootScope.node, context.scopes) ||
+    !getPrivateArrayOfEventNames(loop.right, callback.body, context)
+  ) {
+    return false;
+  }
+
+  return (
+    callback.body.body.slice(0, -2).every(
+      (setup) =>
+        isNodeOfType(setup, "VariableDeclaration") &&
+        setup.kind === "const" &&
+        setup.declarations.every(({ id, init }) => {
+          if (!isNodeOfType(id, "Identifier") || !init) return false;
+          const value = stripParenExpression(init);
+          return (
+            isNodeOfType(value, "Literal") ||
+            isNodeOfType(value, "ArrowFunctionExpression") ||
+            (isNodeOfType(value, "ArrayExpression") &&
+              value.elements.every((element) => isNodeOfType(element, "Literal")))
+          );
+        }),
+    ) &&
+    hasMatchingNativeListenerDisposer(registration, usage, context, {
+      effectCallback: callback,
+      eventParameter: registration.params[0],
+    }) &&
+    hasStockReactStateProvider(context)
+  );
+};
+
+const hasClosedLocalWatchCleanup = (
+  callback: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  context: RuleContext,
+): boolean =>
+  usage.kind === "subscribe" &&
+  usage.resourceName === "watch" &&
+  resolveClosedLocalWatchMethod(callback, usage.node, context) !== null;
+
+const hasReturnedClassListenerCleanup = (
+  callback: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  context: RuleContext,
+): boolean => {
+  if (
+    usage.kind !== "subscribe" ||
+    usage.registrationVerbName !== "watch" ||
+    !isFunctionLike(callback) ||
+    callback.async ||
+    callback.generator ||
+    !isNodeOfType(usage.node, "CallExpression") ||
+    usage.node.optional ||
+    usage.node.arguments.length !== 0
+  )
+    return false;
+  const call = usage.node;
+  const member = stripParenExpression(call.callee);
+  if (
+    !isNodeOfType(member, "MemberExpression") ||
+    member.computed ||
+    member.optional ||
+    !isNodeOfType(member.property, "Identifier")
+  )
+    return false;
+
+  const effect = findTransparentExpressionRoot(callback).parent;
+  if (
+    !isNodeOfType(effect, "CallExpression") ||
+    effect.optional ||
+    !effect.arguments[0] ||
+    stripParenExpression(effect.arguments[0]) !== callback ||
+    !isNodeOfType(effect.callee, "Identifier")
+  )
+    return false;
+  const effectBinding = context.scopes.symbolFor(effect.callee);
+  if (!effectBinding) return false;
+  const effectImport = getImportDeclarationForSymbol(effectBinding);
+  const effectSpecifier = effectBinding.declarationNode;
+  if (
+    effectImport?.source.value !== "react" ||
+    effectImport.importKind === "type" ||
+    !isNodeOfType(effectSpecifier, "ImportSpecifier") ||
+    effectSpecifier.importKind === "type" ||
+    !CLEANUP_EFFECT_HOOK_NAMES.has(getImportedName(effectSpecifier) ?? "")
+  )
+    return false;
+
+  const receiver = stripParenExpression(member.object);
+  const statements = isNodeOfType(callback.body, "BlockStatement") ? callback.body.body : [];
+  const returned = statements.at(-1);
+  if (
+    isNodeOfType(callback.body, "BlockStatement")
+      ? !isNodeOfType(returned, "ReturnStatement") ||
+        !returned.argument ||
+        stripParenExpression(returned.argument) !== call
+      : stripParenExpression(callback.body) !== call
+  )
+    return false;
+
+  const program = context.scopes.rootScope.node;
+  const ownerBinding = isNodeOfType(receiver, "Identifier")
+    ? context.scopes.symbolFor(receiver)
+    : null;
+  let construction = receiver;
+  if (ownerBinding) {
+    const declaration = ownerBinding.declarationNode;
+    if (
+      statements.length !== 2 ||
+      ownerBinding.kind !== "const" ||
+      !isNodeOfType(declaration, "VariableDeclarator") ||
+      declaration.id !== ownerBinding.bindingIdentifier ||
+      declaration.parent !== statements[0] ||
+      !isNodeOfType(declaration.parent, "VariableDeclaration") ||
+      declaration.parent.declarations.length !== 1 ||
+      !declaration.init ||
+      !hasCompleteSymbolReferences(ownerBinding, program, context.scopes) ||
+      ownerBinding.references.length !== 1 ||
+      ownerBinding.references[0].identifier !== receiver ||
+      ownerBinding.references[0].flag !== "read"
+    )
+      return false;
+    construction = stripParenExpression(declaration.init);
+  } else if (statements.length > 1) {
+    return false;
+  }
+  if (
+    !isNodeOfType(construction, "NewExpression") ||
+    construction.arguments.length !== 0 ||
+    !isNodeOfType(construction.callee, "Identifier")
+  )
+    return false;
+  const classBinding = context.scopes.symbolFor(construction.callee);
+  const owner = classBinding?.declarationNode;
+  if (
+    !classBinding ||
+    classBinding.kind !== "class" ||
+    !isNodeOfType(owner, "ClassDeclaration") ||
+    owner.declare ||
+    owner.superClass ||
+    owner.decorators?.length ||
+    (!isNodeOfType(owner.parent, "Program") && !isNodeOfType(owner.parent, "BlockStatement")) ||
+    owner.body.body.length !== 1 ||
+    !hasCompleteSymbolReferences(classBinding, program, context.scopes) ||
+    classBinding.references.length !== 1 ||
+    classBinding.references[0].identifier !== construction.callee ||
+    classBinding.references[0].flag !== "read"
+  )
+    return false;
+  const [method] = owner.body.body;
+  if (
+    !isNodeOfType(method, "MethodDefinition") ||
+    method.kind !== "method" ||
+    method.computed ||
+    method.static ||
+    method.decorators?.length ||
+    !isNodeOfType(method.key, "Identifier") ||
+    method.key.name !== member.property.name
+  )
+    return false;
+  return (
+    hasReturnedNativeDomListenerCleanup(method.value, context) &&
+    !hasConfiguredReactImportOverride(context.filename, "react")
+  );
+};
+
+const isFiniteTimerNumber = (node: EsTreeNode | null | undefined): boolean =>
+  isNodeOfType(node, "Literal") && typeof node.value === "number" && Number.isFinite(node.value);
+
+const isMappedTimerSkip = (statement: EsTreeNode | undefined): boolean =>
+  isNodeOfType(statement, "IfStatement") &&
+  statement.alternate == null &&
+  isNodeOfType(statement.consequent, "ReturnStatement") &&
+  statement.consequent.argument == null;
+
+const isMappedTimerValue = (node: EsTreeNode, context: RuleContext): boolean =>
+  isNodeOfType(node, "Literal") ||
+  (isNodeOfType(node, "Identifier") && context.scopes.symbolFor(node) !== null);
+
+const hasPassiveMappedTimerCallback = (callback: EsTreeNode, context: RuleContext): boolean => {
+  if (!isFunctionLike(callback) || callback.async || callback.generator || callback.params.length) {
+    return false;
+  }
+  const isPassiveExpression = (node: EsTreeNode): boolean => {
+    const value = stripParenExpression(node);
+    if (isMappedTimerValue(value, context)) return true;
+    if (
+      !isNodeOfType(value, "AssignmentExpression") ||
+      value.operator !== "=" ||
+      !isNodeOfType(value.left, "Identifier") ||
+      !isMappedTimerValue(stripParenExpression(value.right), context)
+    ) {
+      return false;
+    }
+    const target = context.scopes.symbolFor(value.left);
+    return target?.kind === "let" || target?.kind === "var";
+  };
+  const body = callback.body;
+  if (!isNodeOfType(body, "BlockStatement")) return isPassiveExpression(body);
+  return body.body.every((statement) => {
+    if (isNodeOfType(statement, "ExpressionStatement"))
+      return isPassiveExpression(statement.expression);
+    return (
+      isNodeOfType(statement, "ReturnStatement") &&
+      (statement.argument == null || isPassiveExpression(statement.argument))
+    );
+  });
+};
+
+const returnsEveryMappedTimeoutHandle = (
+  mapper: EsTreeNode,
+  scheduled: EsTreeNode,
+  context: RuleContext,
+): boolean => {
+  if (!isFunctionLike(mapper) || mapper.async || mapper.generator || mapper.params.length !== 1)
+    return false;
+  const [delay] = mapper.params;
+  if (!isNodeOfType(delay, "Identifier")) return false;
+  const delaySymbol = context.scopes.symbolFor(delay);
+  if (
+    !delaySymbol ||
+    !hasCompleteSymbolReferences(delaySymbol, context.scopes.rootScope.node, context.scopes)
+  )
+    return false;
+
+  let returned: EsTreeNode | null | undefined = mapper.body;
+  if (isNodeOfType(mapper.body, "BlockStatement")) {
+    const body = mapper.body.body;
+    const returnStatement = body.at(-1);
+    if (body.length > 2 || !isNodeOfType(returnStatement, "ReturnStatement")) return false;
+    if (body.length === 2) {
+      const [skip] = body;
+      if (
+        !isNodeOfType(skip, "IfStatement") ||
+        !isMappedTimerSkip(skip) ||
+        !isNodeOfType(skip.test, "BinaryExpression") ||
+        (skip.test.operator !== "===" && skip.test.operator !== "!==") ||
+        !isNodeOfType(skip.test.left, "Identifier") ||
+        context.scopes.symbolFor(skip.test.left) !== delaySymbol ||
+        !isFiniteTimerNumber(skip.test.right)
+      ) {
+        return false;
+      }
+    }
+    returned = returnStatement.argument;
+  }
+  if (
+    !returned ||
+    stripParenExpression(returned) !== scheduled ||
+    !isExactGlobalTimerCall(scheduled, "setTimeout", context)
+  ) {
+    return false;
+  }
+  const [callback, wait, ...extra] = scheduled.arguments;
+  return (
+    !extra.length &&
+    Boolean(
+      callback &&
+      isAstNode(callback) &&
+      (isNodeOfType(callback, "ArrowFunctionExpression") ||
+        isNodeOfType(callback, "FunctionExpression")) &&
+      hasPassiveMappedTimerCallback(callback, context) &&
+      (isFiniteTimerNumber(wait) ||
+        (isNodeOfType(wait, "Identifier") && context.scopes.symbolFor(wait) === delaySymbol)),
+    )
+  );
+};
+
+const getSingleMappedTimerExpression = (body: EsTreeNode): EsTreeNode | null => {
+  if (!isNodeOfType(body, "BlockStatement")) return stripParenExpression(body);
+  const [statement] = body.body;
+  return body.body.length === 1 && isNodeOfType(statement, "ExpressionStatement")
+    ? stripParenExpression(statement.expression)
+    : null;
+};
+
+const readExactMappedTimeoutClear = (
+  cleanup: EsTreeNode,
+  handles: SymbolDescriptor,
+  context: RuleContext,
+) => {
+  if (!isFunctionLike(cleanup) || cleanup.async || cleanup.generator || cleanup.params.length)
+    return null;
+  const traversal = getSingleMappedTimerExpression(cleanup.body);
+  if (!isNodeOfType(traversal, "CallExpression") || traversal.optional) return null;
+  const access = traversal.callee;
+  const [visit, ...extra] = traversal.arguments;
+  if (
+    extra.length ||
+    !isNodeOfType(access, "MemberExpression") ||
+    access.computed ||
+    access.optional ||
+    !isNodeOfType(access.property, "Identifier") ||
+    access.property.name !== "forEach" ||
+    !isNodeOfType(access.object, "Identifier") ||
+    handles.references.length !== 1 ||
+    handles.references[0].identifier !== access.object ||
+    !isNodeOfType(visit, "ArrowFunctionExpression") ||
+    visit.async ||
+    visit.params.length !== 1
+  ) {
+    return null;
+  }
+  const [handle] = visit.params;
+  if (!isNodeOfType(handle, "Identifier")) return null;
+  const handleSymbol = context.scopes.symbolFor(handle);
+  if (!handleSymbol) return null;
+  let release = getSingleMappedTimerExpression(visit.body);
+  if (isNodeOfType(release, "LogicalExpression")) {
+    if (
+      release.operator !== "&&" ||
+      !isNodeOfType(release.left, "Identifier") ||
+      context.scopes.symbolFor(release.left) !== handleSymbol
+    )
+      return null;
+    release = stripParenExpression(release.right);
+  }
+  if (!release || !isExactGlobalTimerCall(release, "clearTimeout", context)) return null;
+  const [argument, ...otherArguments] = release.arguments;
+  return !otherArguments.length &&
+    isNodeOfType(argument, "Identifier") &&
+    context.scopes.symbolFor(argument) === handleSymbol
+    ? release
+    : null;
+};
+
+const hasClosedMappedTimerProviders = (
+  effect: EsTreeNode,
+  timer: EsTreeNodeOfType<"CallExpression">,
+  clear: EsTreeNodeOfType<"CallExpression">,
+  context: RuleContext,
+): boolean => {
+  const call = effect.parent;
+  if (
+    !isNodeOfType(call, "CallExpression") ||
+    call.arguments[0] !== effect ||
+    !isDirectNamedReactApiCall(call, "useEffect", context.scopes) ||
+    !context.filename ||
+    !isAbsolute(context.filename)
+  ) {
+    return false;
+  }
+  if (!hasClosedReactValueImports(context.scopes)) return false;
+  let closed = true;
+  walkAst(context.scopes.rootScope.node, (node) => {
+    if (!closed || isKeyedDraftTypeReference(node)) return false;
+    if (
+      isNodeOfType(node, "ThisExpression") ||
+      isNodeOfType(node, "TSDeclareFunction") ||
+      ((isNodeOfType(node, "VariableDeclaration") ||
+        isNodeOfType(node, "ClassDeclaration") ||
+        isNodeOfType(node, "TSEnumDeclaration") ||
+        isNodeOfType(node, "TSModuleDeclaration")) &&
+        node.declare) ||
+      (isNodeOfType(node, "Identifier") &&
+        context.scopes.isGlobalReference(node) &&
+        node !== timer.callee &&
+        node !== clear.callee)
+    ) {
+      closed = false;
+      return false;
+    }
+    if (isNodeOfType(node, "MemberExpression") || isNodeOfType(node, "Property")) {
+      const key = getStaticPropertyKeyName(node, {
+        allowComputedString: true,
+        stringifyNonStringLiterals: true,
+      });
+      closed =
+        (!node.computed || key !== null) &&
+        key !== "constructor" &&
+        key !== "prototype" &&
+        key !== "__proto__" &&
+        key !== "__lookupGetter__" &&
+        key !== "__lookupSetter__";
+    }
+  });
+  return closed && !hasConfiguredReactHookOverride(context.filename);
+};
+
+const hasClosedMappedNativeTimeoutCleanup = (
+  effect: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  context: RuleContext,
+): boolean => {
+  if (
+    usage.kind !== "timer" ||
+    usage.registrationVerbName !== "setTimeout" ||
+    !isNodeOfType(usage.node, "CallExpression") ||
+    !isFunctionLike(effect) ||
+    effect.async ||
+    effect.generator ||
+    effect.params.length ||
+    !isNodeOfType(effect.body, "BlockStatement")
+  ) {
+    return false;
+  }
+  const mapper = findEnclosingFunction(usage.node);
+  const mapping = mapper ? findCollectionMappingCall(mapper) : null;
+  if (
+    !mapper ||
+    !isNodeOfType(mapping, "CallExpression") ||
+    mapping.optional ||
+    mapping.arguments.length !== 1
+  )
+    return false;
+  const access = mapping.callee;
+  if (
+    !isNodeOfType(access, "MemberExpression") ||
+    access.computed ||
+    access.optional ||
+    !isNodeOfType(access.property, "Identifier") ||
+    access.property.name !== "map" ||
+    !isNodeOfType(access.object, "ArrayExpression") ||
+    !access.object.elements.length ||
+    !access.object.elements.every(isFiniteTimerNumber) ||
+    !returnsEveryMappedTimeoutHandle(mapper, usage.node, context)
+  ) {
+    return false;
+  }
+  const statements = effect.body.body;
+  const [declaration, returned] = statements.slice(-2);
+  if (
+    !statements
+      .slice(0, -2)
+      .every(
+        (statement) =>
+          isNodeOfType(statement, "IfStatement") &&
+          isMappedTimerSkip(statement) &&
+          (isNodeOfType(statement.test, "Identifier") || isNodeOfType(statement.test, "Literal")),
+      ) ||
+    !isNodeOfType(declaration, "VariableDeclaration") ||
+    declaration.kind !== "const" ||
+    declaration.declarations.length !== 1 ||
+    !isNodeOfType(returned, "ReturnStatement") ||
+    !returned.argument
+  ) {
+    return false;
+  }
+  const [binding] = declaration.declarations;
+  if (
+    binding.init !== mapping ||
+    !isNodeOfType(binding.id, "Identifier") ||
+    !isPrivatePlainConstIdentifier(binding.id, context)
+  ) {
+    return false;
+  }
+  const handles = context.scopes.symbolFor(binding.id);
+  if (
+    !handles ||
+    !hasCompleteSymbolReferences(handles, context.scopes.rootScope.node, context.scopes)
+  ) {
+    return false;
+  }
+  const clear = readExactMappedTimeoutClear(
+    stripParenExpression(returned.argument),
+    handles,
+    context,
+  );
+  return clear !== null && hasClosedMappedTimerProviders(effect, usage.node, clear, context);
+};
+
 const findFirstUsageWithoutCleanup = (
   callback: EsTreeNode,
   usages: ReadonlyArray<SubscribeLikeUsage>,
@@ -8886,8 +12414,14 @@ const findFirstUsageWithoutCleanup = (
   for (const usage of usages) {
     if (
       !effectHasCleanupForUsage(callback, usage, context, usages) &&
+      !hasClosedMappedNativeTimeoutCleanup(callback, usage, context) &&
       !hasSplitLifecycleCleanup(callback, usage, context) &&
-      !hasReturnedLocalListenerCleanup(callback, usage, context)
+      !hasReturnedMotionScrollDisposer(callback, usage.node, context) &&
+      !hasReturnedLocalListenerCleanup(callback, usage, context) &&
+      !hasMappedNativeListenerCleanup(callback, usage, context) &&
+      !hasPushedNativeListenerCleanup(callback, usage, context) &&
+      !hasClosedLocalWatchCleanup(callback, usage, context) &&
+      !hasReturnedClassListenerCleanup(callback, usage, context)
     ) {
       return usage;
     }
@@ -9410,7 +12944,12 @@ const findCallbackRefSameReceiverEarlyExits = (
   return earlyExits;
 };
 
-const isSingleIntrinsicRefUse = (callback: EsTreeNode, context: RuleContext): boolean => {
+const isSingleIntrinsicRefUse = (
+  callback: EsTreeNode,
+  refHook: EsTreeNodeOfType<"CallExpression">,
+  hasMultipleListenerCalls: boolean,
+  context: RuleContext,
+): boolean => {
   const callbackRoot = findTransparentExpressionRoot(callback);
   const callbackCall = callbackRoot.parent;
   if (
@@ -9447,7 +12986,6 @@ const isSingleIntrinsicRefUse = (callback: EsTreeNode, context: RuleContext): bo
     attribute.name.name !== "ref" ||
     !isNodeOfType(opening, "JSXOpeningElement") ||
     !isNodeOfType(opening.name, "JSXIdentifier") ||
-    !/^[a-z][a-zA-Z0-9]*$/.test(opening.name.name) ||
     opening.attributes.some(
       (candidate) =>
         candidate !== attribute &&
@@ -9460,6 +12998,8 @@ const isSingleIntrinsicRefUse = (callback: EsTreeNode, context: RuleContext): bo
   ) {
     return false;
   }
+  const usesHostAlias = !/^[a-z][a-zA-Z0-9]*$/.test(opening.name.name);
+  if (usesHostAlias && !HTML_TAGS.has(resolveJsxElementType(opening, context.scopes))) return false;
   const element = findTransparentExpressionRoot(opening.parent);
   const owner = findEnclosingFunction(callback);
   const ownerBinding = owner ? getDirectFunctionBindingIdentifier(owner) : null;
@@ -9489,7 +13029,7 @@ const isSingleIntrinsicRefUse = (callback: EsTreeNode, context: RuleContext): bo
   ) {
     return false;
   }
-  return references.every(({ identifier, flag }) => {
+  const hasOnlyReactElementUses = references.every(({ identifier, flag }) => {
     if (flag !== "read") return false;
     const root = findTransparentExpressionRoot(identifier);
     const use = root.parent;
@@ -9502,6 +13042,191 @@ const isSingleIntrinsicRefUse = (callback: EsTreeNode, context: RuleContext): bo
       isReactApiCall(use, "createElement", context.scopes)
     );
   });
+  return (
+    hasOnlyReactElementUses &&
+    ((!hasMultipleListenerCalls && !usesHostAlias) ||
+      hasClosedRefListenerRuntime(callback, refHook, context))
+  );
+};
+
+const isPassiveRefListenerHandler = (
+  handler: EsTreeNode | null,
+  owner: EsTreeNode,
+  context: RuleContext,
+): boolean => {
+  if (
+    !isFunctionLike(handler) ||
+    handler.async ||
+    handler.generator ||
+    !handler.params.every((parameter) => isNodeOfType(parameter, "Identifier"))
+  ) {
+    return false;
+  }
+  if (isNodeOfType(handler.body, "BlockStatement") && handler.body.body.length === 0) return true;
+  const returned = getSingleReturnExpression(handler);
+  if (!returned) return false;
+  const value = stripParenExpression(returned);
+  if (isPrimitiveLiteral(value)) return true;
+  if (!isNodeOfType(value, "Identifier") || value.name === "arguments") return false;
+  const binding = context.scopes.symbolFor(value);
+  return Boolean(binding && findEnclosingFunction(binding.bindingIdentifier) === owner);
+};
+
+const getStaticRefListenerReceiver = (
+  statement: EsTreeNode,
+  method: "addEventListener" | "removeEventListener",
+  callback: EsTreeNode,
+  context: RuleContext,
+): EsTreeNode | null => {
+  if (!isNodeOfType(statement, "ExpressionStatement")) return null;
+  const call = stripParenExpression(statement.expression);
+  if (!isNodeOfType(call, "CallExpression") || call.optional) return null;
+  const callee = stripParenExpression(call.callee);
+  if (
+    !isNodeOfType(callee, "MemberExpression") ||
+    callee.optional ||
+    callee.computed ||
+    !isNodeOfType(callee.property, "Identifier") ||
+    callee.property.name !== method
+  ) {
+    return null;
+  }
+  const [event, handler, rawOptions, ...extraArguments] = call.arguments;
+  if (
+    extraArguments.length > 0 ||
+    !isNodeOfType(event, "Literal") ||
+    typeof event.value !== "string" ||
+    !isNodeOfType(handler, "Identifier")
+  ) {
+    return null;
+  }
+  const listener = context.scopes.symbolFor(handler);
+  const owner = findEnclosingFunction(callback);
+  if (!listener || !owner || !isSymbolReadOnly(listener)) return null;
+  const declaration = listener.declarationNode;
+  const initializer = getDirectConstInitializer(listener);
+  if (
+    !isFunctionLike(owner) ||
+    (isNodeOfType(declaration, "FunctionDeclaration")
+      ? declaration.parent !== owner.body ||
+        !isPassiveRefListenerHandler(declaration, owner, context)
+      : declaration.parent?.parent !== owner.body ||
+        declaration.range[0] >= callback.range[0] ||
+        !isPassiveRefListenerHandler(
+          initializer && stripParenExpression(initializer),
+          owner,
+          context,
+        ))
+  ) {
+    return null;
+  }
+  if (rawOptions) {
+    const options = stripParenExpression(rawOptions);
+    if (!(isNodeOfType(options, "Literal") && typeof options.value === "boolean")) {
+      if (
+        !isNodeOfType(options, "ObjectExpression") ||
+        !options.properties.every((property) => {
+          if (
+            !isNodeOfType(property, "Property") ||
+            property.computed ||
+            property.kind !== "init"
+          ) {
+            return false;
+          }
+          const name = getStaticPropertyKeyName(property);
+          const value = stripParenExpression(property.value);
+          return (
+            (name === "capture" ||
+              (method === "addEventListener" && (name === "once" || name === "passive"))) &&
+            isNodeOfType(value, "Literal") &&
+            typeof value.value === "boolean"
+          );
+        }) ||
+        (method === "removeEventListener" && options.properties.length === 0)
+      ) {
+        return null;
+      }
+    }
+  }
+  return stripParenExpression(callee.object);
+};
+
+const hasClosedRefListenerRuntime = (
+  callback: EsTreeNode,
+  refHook: EsTreeNodeOfType<"CallExpression">,
+  context: RuleContext,
+): boolean => {
+  const wrapper = findTransparentExpressionRoot(callback).parent;
+  const source = context.sourceCode?.getText?.();
+  const program = findProgramRoot(callback);
+  const binding = getFunctionBindingIdentifier(callback);
+  const authorizedRef = binding ? context.scopes.symbolFor(binding) : null;
+  if (
+    !source ||
+    !authorizedRef ||
+    /@jsx(?:ImportSource|Runtime|Frag)?\b/i.test(source) ||
+    !isNodeOfType(program, "Program") ||
+    !isNodeOfType(wrapper, "CallExpression") ||
+    !isDirectNamedReactHook(wrapper.callee, "useCallback", context) ||
+    !isDirectNamedReactHook(refHook.callee, "useRef", context)
+  ) {
+    return false;
+  }
+  const dialect = getStockReactStateJsxDialect(context);
+  if (dialect === "unknown") return false;
+  const classicReceiver =
+    dialect === "classic" ? getClosedClassicReactJsxReceiver(context.scopes) : null;
+  if (dialect === "classic" && !classicReceiver) return false;
+  if (
+    program.body.some(
+      (node) =>
+        (isNodeOfType(node, "ImportDeclaration") &&
+          node.importKind !== "type" &&
+          (node.source.value !== "react" ||
+            node.specifiers.length === 0 ||
+            node.specifiers.some(
+              (specifier) =>
+                !isNodeOfType(specifier, "ImportSpecifier") && specifier !== classicReceiver,
+            ))) ||
+        isNodeOfType(node, "TSImportEqualsDeclaration") ||
+        (isNodeOfType(node, "ExportAllDeclaration") && node.exportKind !== "type") ||
+        (isNodeOfType(node, "ExportNamedDeclaration") && node.source && node.exportKind !== "type"),
+    )
+  ) {
+    return false;
+  }
+  let hasOpenRuntime = false;
+  walkAst(program, (node) => {
+    if (hasOpenRuntime) return false;
+    if (
+      hasOpenJsxRefEventReceiver(node, authorizedRef, context.scopes) ||
+      isNodeOfType(node, "ImportExpression") ||
+      isNodeOfType(node, "WithStatement") ||
+      (isNodeOfType(node, "Identifier") &&
+        ((node.name === "React" && node !== classicReceiver?.local) ||
+          ([
+            "Element",
+            "EventTarget",
+            "HTMLElement",
+            "Object",
+            "Reflect",
+            "Function",
+            "eval",
+            "require",
+            "module",
+            "global",
+            "globalThis",
+            "self",
+            "window",
+            "document",
+          ].includes(node.name) &&
+            context.scopes.isGlobalReference(node))))
+    ) {
+      hasOpenRuntime = true;
+      return false;
+    }
+  });
+  return !hasOpenRuntime;
 };
 
 const isReactRefListenerDetachRelease = (
@@ -9548,17 +13273,27 @@ const isReactRefListenerDetachRelease = (
   const detachBody = attachment.alternate.consequent.body;
   const registrationStatement = findTransparentExpressionRoot(registration).parent;
   const releaseStatement = findTransparentExpressionRoot(release).parent;
-  const [storeStatement, addStatement] = attachment.consequent.body;
-  const [removeStatement, resetStatement] = detachBody;
+  const [storeStatement, ...addStatements] = attachment.consequent.body;
+  const lastDetachStatement = detachBody.at(-1);
+  const reset = isNodeOfType(lastDetachStatement, "ExpressionStatement")
+    ? stripParenExpression(lastDetachStatement.expression)
+    : null;
+  const resetTarget =
+    isNodeOfType(reset, "AssignmentExpression") &&
+    reset.operator === "=" &&
+    isNodeOfType(reset.right, "Literal") &&
+    reset.right.value === null &&
+    resolveExpressionKey(reset.left, context) === storageKey
+      ? reset.left
+      : null;
+  const removeStatements = resetTarget ? detachBody.slice(0, -1) : detachBody;
   if (
     !storageKey ||
     resolveExpressionKey(detachTest, context) !== storageKey ||
     !isNodeOfType(registrationStatement, "ExpressionStatement") ||
-    attachment.consequent.body.length !== 2 ||
-    registrationStatement !== addStatement ||
+    !addStatements.some((statement) => Object.is(statement, registrationStatement)) ||
     !isNodeOfType(releaseStatement, "ExpressionStatement") ||
-    detachBody.length > 2 ||
-    releaseStatement !== removeStatement ||
+    !removeStatements.some((statement) => Object.is(statement, releaseStatement)) ||
     !isNodeOfType(storeStatement, "ExpressionStatement")
   ) {
     return false;
@@ -9572,18 +13307,41 @@ const isReactRefListenerDetachRelease = (
   ) {
     return false;
   }
-  const reset = isNodeOfType(resetStatement, "ExpressionStatement")
-    ? stripParenExpression(resetStatement.expression)
-    : null;
-  const resetTarget =
-    isNodeOfType(reset, "AssignmentExpression") &&
-    reset.operator === "=" &&
-    isNodeOfType(reset.right, "Literal") &&
-    reset.right.value === null &&
-    resolveExpressionKey(reset.left, context) === storageKey
-      ? reset.left
-      : null;
-  if (resetStatement && !resetTarget) return false;
+  const releaseReceivers: EsTreeNode[] = [releaseCallee.object];
+  const hasMultipleListenerCalls = addStatements.length > 1 || removeStatements.length > 1;
+  if (hasMultipleListenerCalls) {
+    for (const statement of addStatements) {
+      const receiver = getStaticRefListenerReceiver(
+        statement,
+        "addEventListener",
+        callback,
+        context,
+      );
+      if (
+        !isNodeOfType(receiver, "Identifier") ||
+        resolveExpressionKey(receiver, context) !== attachmentParameterKey
+      ) {
+        return false;
+      }
+    }
+    for (const statement of removeStatements) {
+      const receiver = getStaticRefListenerReceiver(
+        statement,
+        "removeEventListener",
+        callback,
+        context,
+      );
+      if (
+        !isNodeOfType(receiver, "MemberExpression") ||
+        receiver.optional ||
+        receiver.computed ||
+        resolveExpressionKey(receiver, context) !== storageKey
+      ) {
+        return false;
+      }
+      releaseReceivers.push(receiver);
+    }
+  }
   const [event, handler] = registration.arguments;
   const releaseEvent = release.arguments[0];
   const releaseHandler = release.arguments[1];
@@ -9634,12 +13392,12 @@ const isReactRefListenerDetachRelease = (
     findEnclosingFunction(initializer) !== findEnclosingFunction(callback) ||
     !isNodeOfType(initializer.arguments[0], "Literal") ||
     initializer.arguments[0].value !== null ||
-    !isSingleIntrinsicRefUse(callback, context)
+    !isSingleIntrinsicRefUse(callback, initializer, hasMultipleListenerCalls, context)
   ) {
     return false;
   }
   const allowedMembers = new Set(
-    [store.left, detachTest, releaseCallee.object, resetTarget]
+    [store.left, detachTest, ...releaseReceivers, resetTarget]
       .filter((member) => member !== null)
       .map((member) => stripParenExpression(member)),
   );
@@ -10748,11 +14506,21 @@ const doesReleaseCallMatchUsage = (
 
   if (usage.kind === "timer") {
     if (
-      usage.registrationVerbName === "requestAnimationFrame"
+      (usage.registrationVerbName === "requestAnimationFrame"
         ? !isNodeOfType(callee, "Identifier") ||
           callee.name !== "cancelAnimationFrame" ||
           !context.scopes.isGlobalReference(callee)
-        : !doesTimerCleanupMatchProvider(callee, usage, context, callNode)
+        : !doesTimerCleanupMatchProvider(callee, usage, context, callNode) &&
+          !(
+            isNodeOfType(callee, "Identifier") &&
+            callee.name === "clearInterval" &&
+            !context.scopes.isGlobalReference(callee) &&
+            isNativeCleanupGlobalReference(callee, context.scopes) &&
+            isNodeOfType(usage.node, "CallExpression") &&
+            getNativeTimerCallee(usage.node.callee, context.scopes)?.provider === "global"
+          )) ||
+      (isNodeOfType(callee, "Identifier") &&
+        hasGlobalIdentifierWriteBefore(callee.name, callee, context.scopes))
     ) {
       return false;
     }
@@ -11442,9 +15210,7 @@ const hasEffectCleanupInvocation = (
       if (isNodeOfType(child, "CallExpression")) {
         const isDirectRefCall =
           resolveExpressionKey(child.callee, context) === storage.refCurrentKey;
-        const helper = isDirectRefCall
-          ? null
-          : resolveRefOwnedCleanupFunction(child.callee, context);
+        const helper = isDirectRefCall ? null : resolveMemoizedLocalFunction(child.callee, context);
         if (
           !isDirectRefCall &&
           (!helper || !cleanupFunctionInvokesRef(helper, nextVisitedFunctions))
@@ -11490,13 +15256,13 @@ const hasEffectCleanupInvocation = (
   const effectReturnsCleanup = (effectCallback: EsTreeNode): boolean => {
     if (!isFunctionLike(effectCallback)) return false;
     if (!isNodeOfType(effectCallback.body, "BlockStatement")) {
-      const cleanupFunction = resolveRefOwnedCleanupFunction(effectCallback.body, context);
+      const cleanupFunction = resolveMemoizedLocalFunction(effectCallback.body, context);
       return Boolean(cleanupFunction && cleanupFunctionInvokesRef(cleanupFunction));
     }
     const matchingReturns: EsTreeNode[] = [];
     walkInsideStatementBlocks(effectCallback.body, (child: EsTreeNode) => {
       if (!isNodeOfType(child, "ReturnStatement") || !child.argument) return;
-      const cleanupFunction = resolveRefOwnedCleanupFunction(child.argument, context);
+      const cleanupFunction = resolveMemoizedLocalFunction(child.argument, context);
       if (!cleanupFunction || !cleanupFunctionInvokesRef(cleanupFunction)) return;
       matchingReturns.push(child);
     });
@@ -11512,7 +15278,7 @@ const hasEffectCleanupInvocation = (
     ) {
       return;
     }
-    const effectCallback = getEffectCallback(child);
+    const effectCallback = getCleanupEffectCallback(child, context);
     if (effectCallback && effectReturnsCleanup(effectCallback)) {
       didFindInvocation = true;
       return false;
@@ -11659,6 +15425,12 @@ const isReleaseReachableForUsage = (
     return isReactRefCallbackCleanupOwnedByEffect(usageFunction, releaseFunction, usage, context);
   }
   if (isSelfReleasingListenerRelease(releaseNode, releaseFunction, usage, context)) return true;
+  if (
+    usage.registrationVerbName === "addEventListener" &&
+    isLocallyRegisteredEventHandlerFunction(releaseFunction, context)
+  ) {
+    return false;
+  }
   return isPotentiallyReachableFunction(releaseFunction, context);
 };
 
@@ -11725,19 +15497,25 @@ const fileContainsReleaseForUsage = (usage: SubscribeLikeUsage, context: RuleCon
   return didFindRelease;
 };
 
-const resolveRefOwnedCleanupFunction = (
+const resolveMemoizedLocalFunction = (
   expression: EsTreeNode,
   context: RuleContext,
 ): EsTreeNode | null => {
   const resolvedExpression = resolveStableValue(expression, context);
   if (isFunctionLike(resolvedExpression)) return resolvedExpression;
   if (
+    isNodeOfType(resolvedExpression, "Identifier") &&
+    context.scopes.symbolFor(resolvedExpression)?.kind === "function"
+  ) {
+    return resolveExactLocalFunction(resolvedExpression, context.scopes);
+  }
+  if (
     !isNodeOfType(resolvedExpression, "CallExpression") ||
     !isReactApiCall(resolvedExpression, "useCallback", context.scopes)
   ) {
     return null;
   }
-  return getEffectCallback(resolvedExpression);
+  return getEffectCallback(resolvedExpression, context.scopes);
 };
 
 const findRefOwnedHandlerStorage = (
@@ -11847,7 +15625,7 @@ const retainedFunctionReleasesPreviousRefOwnedUsage = (
     if (child !== retainedFunctionBody && isFunctionLike(child)) return false;
     if (
       isNodeOfType(child, "CallExpression") &&
-      resolveRefOwnedCleanupFunction(child.callee, context) === cleanupFunction
+      resolveMemoizedLocalFunction(child.callee, context) === cleanupFunction
     ) {
       cleanupCalls.push(child);
     }
@@ -12101,7 +15879,7 @@ const effectReturnsRefOwnedCleanup = (
   context: RuleContext,
 ): boolean => {
   const matchesReturnedCleanup = (returnedValue: EsTreeNode): boolean => {
-    const cleanupFunction = resolveRefOwnedCleanupFunction(returnedValue, context);
+    const cleanupFunction = resolveMemoizedLocalFunction(returnedValue, context);
     return Boolean(
       cleanupFunction &&
       cleanupFunctionReleasesRefOwnedUsage(
@@ -12141,7 +15919,7 @@ const isRetainedFunctionExclusivelyEffectInvoked = (
   const effectCallSet = new Set(effectCalls);
   const effectCallbacks = new Set(
     effectCalls.flatMap((effectCall) => {
-      const callback = getEffectCallback(effectCall);
+      const callback = getCleanupEffectCallback(effectCall, context);
       return callback && isFunctionLike(callback) ? [callback] : [];
     }),
   );
@@ -12684,7 +16462,7 @@ const isRetainedFunctionStoredInRefSafely = (
       isNodeOfType(expressionParent, "AssignmentExpression") &&
       expressionParent.left === expressionRoot
     ) {
-      const assignedFunction = resolveRefOwnedCleanupFunction(expressionParent.right, context);
+      const assignedFunction = resolveMemoizedLocalFunction(expressionParent.right, context);
       if (assignedFunction !== storedFunction) {
         hasUnsafeReference = true;
         return false;
@@ -12884,7 +16662,7 @@ const isEffectOwnedEventSourceCleanup = (
     invoke.arguments.length !== 0 ||
     !connect ||
     !getDirectUnreassignedInitializer(connect) ||
-    resolveRefOwnedCleanupFunction(invoke.callee, context) !== retainedFunction ||
+    resolveMemoizedLocalFunction(invoke.callee, context) !== retainedFunction ||
     !hasCompleteSymbolReferences(connect, program, scopes) ||
     !isNodeOfType(dependencies, "ArrayExpression") ||
     dependencies.elements.length !== 1 ||
@@ -13118,7 +16896,7 @@ const hasGuaranteedRefOwnedUnmountCleanup = (
         : [usage];
     const hasCleanupEffect = cleanupUsages.every((cleanupUsage) =>
       effectCalls.some((effectCall) => {
-        const effectCallback = getEffectCallback(effectCall);
+        const effectCallback = getCleanupEffectCallback(effectCall, context);
         return Boolean(
           effectCallback && callbackReturnsCleanupForUsage(effectCallback, cleanupUsage, context),
         );
@@ -13141,7 +16919,13 @@ const hasGuaranteedRefOwnedUnmountCleanup = (
     ) {
       continue;
     }
-    const effectCallback = getEffectCallback(effectCall);
+    if (
+      usage.registrationVerbName === "observe" &&
+      hasSingleLayoutOwnedMutationObserver(effectCall, retainedFunction, usage.node, context)
+    ) {
+      return true;
+    }
+    const effectCallback = getCleanupEffectCallback(effectCall, context);
     if (
       effectCallback &&
       (isEffectOwnedEventSourceCleanup(effectCallback, retainedFunction, usage, context) ||
@@ -13181,49 +16965,55 @@ const isUseSyncExternalStoreShimCall = (
   );
 };
 
-const isUseSyncExternalStoreSubscribeFunction = (
+const isFunctionExclusivelyPassedToHook = (
   functionNode: EsTreeNode,
   context: RuleContext,
-  includeShim = false,
+  isHookCall: (call: EsTreeNodeOfType<"CallExpression">) => boolean,
 ): boolean => {
   const bindingIdentifier = getFunctionBindingIdentifier(functionNode);
   if (!bindingIdentifier) return false;
   const visitedSymbolIds = new Set<number>();
-  const isSubscribeBinding = (candidateBinding: EsTreeNode): boolean => {
+  const isHookArgument = (expression: EsTreeNode): boolean => {
+    let referenceRoot = findTransparentExpressionRoot(expression);
+    while (
+      isNodeOfType(referenceRoot.parent, "ConditionalExpression") &&
+      (referenceRoot.parent.consequent === referenceRoot ||
+        referenceRoot.parent.alternate === referenceRoot)
+    ) {
+      referenceRoot = findTransparentExpressionRoot(referenceRoot.parent);
+    }
+    const referenceParent = referenceRoot.parent;
+    if (
+      isNodeOfType(referenceParent, "CallExpression") &&
+      referenceParent.arguments[0] === referenceRoot
+    ) {
+      return (
+        isHookCall(referenceParent) ||
+        (isReactApiCall(referenceParent, "useCallback", context.scopes) &&
+          isHookArgument(referenceParent))
+      );
+    }
+    const aliasDeclaration = referenceParent?.parent;
+    return Boolean(
+      isNodeOfType(referenceParent, "VariableDeclarator") &&
+      referenceParent.init === referenceRoot &&
+      isNodeOfType(referenceParent.id, "Identifier") &&
+      isNodeOfType(aliasDeclaration, "VariableDeclaration") &&
+      aliasDeclaration.kind === "const" &&
+      isHookBinding(referenceParent.id),
+    );
+  };
+  const isHookBinding = (candidateBinding: EsTreeNode): boolean => {
     const symbol = context.scopes.symbolFor(candidateBinding);
     if (!symbol || visitedSymbolIds.has(symbol.id) || symbol.references.length === 0) return false;
     visitedSymbolIds.add(symbol.id);
-    return symbol.references.every((reference) => {
-      let referenceRoot = findTransparentExpressionRoot(reference.identifier);
-      while (
-        isNodeOfType(referenceRoot.parent, "ConditionalExpression") &&
-        (referenceRoot.parent.consequent === referenceRoot ||
-          referenceRoot.parent.alternate === referenceRoot)
-      ) {
-        referenceRoot = findTransparentExpressionRoot(referenceRoot.parent);
-      }
-      const referenceParent = referenceRoot.parent;
-      if (
-        isNodeOfType(referenceParent, "CallExpression") &&
-        referenceParent.arguments?.[0] === referenceRoot
-      ) {
-        return (
-          isReactApiCall(referenceParent, "useSyncExternalStore", context.scopes) ||
-          (includeShim && isUseSyncExternalStoreShimCall(referenceParent, context))
-        );
-      }
-      const aliasDeclaration = referenceParent?.parent;
-      return Boolean(
-        isNodeOfType(referenceParent, "VariableDeclarator") &&
-        referenceParent.init === referenceRoot &&
-        isNodeOfType(referenceParent.id, "Identifier") &&
-        isNodeOfType(aliasDeclaration, "VariableDeclaration") &&
-        aliasDeclaration.kind === "const" &&
-        isSubscribeBinding(referenceParent.id),
-      );
-    });
+    const hasOnlyHookReferences = symbol.references.every((reference) =>
+      isHookArgument(reference.identifier),
+    );
+    visitedSymbolIds.delete(symbol.id);
+    return hasOnlyHookReferences;
   };
-  return isSubscribeBinding(bindingIdentifier);
+  return isHookBinding(bindingIdentifier);
 };
 
 const DEFERRED_TEARDOWN_METHOD_NAMES = new Set([
@@ -13594,6 +17384,339 @@ const hasDirectExternalStoreShimDisposer = (
   );
 };
 
+const isLocalTimerSynchronouslyReleased = (
+  retainedFunction: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  context: RuleContext,
+): boolean => {
+  const allocationRoot = findTransparentExpressionRoot(usage.node);
+  const declaration = allocationRoot.parent;
+  const statement = declaration?.parent;
+  if (
+    usage.kind !== "timer" ||
+    findEnclosingFunction(usage.node) !== retainedFunction ||
+    !isNodeOfType(declaration, "VariableDeclarator") ||
+    declaration.init !== allocationRoot ||
+    !isNodeOfType(declaration.id, "Identifier") ||
+    !isNodeOfType(statement, "VariableDeclaration") ||
+    statement.declarations.some((sibling) => sibling !== declaration)
+  ) {
+    return false;
+  }
+  const handleSymbol = context.scopes.symbolFor(declaration.id);
+  const program = findProgramRoot(retainedFunction);
+  if (
+    !handleSymbol ||
+    !program ||
+    !hasCompleteSymbolReferences(handleSymbol, program, context.scopes) ||
+    getDirectUnreassignedInitializer(handleSymbol) !== allocationRoot ||
+    handleSymbol.references.some(
+      (reference) => reference.flag !== "read" || isWithinAssignmentTarget(reference.identifier),
+    )
+  ) {
+    return false;
+  }
+  let hasDirectEval = false;
+  walkAst(retainedFunction, (child) => {
+    if (
+      isNodeOfType(child, "CallExpression") &&
+      isNodeOfType(child.callee, "Identifier") &&
+      child.callee.name === "eval" &&
+      context.scopes.isGlobalReference(child.callee)
+    )
+      hasDirectEval = true;
+  });
+  if (hasDirectEval) return false;
+  return isNodeFollowedBySynchronousRelease({
+    statement,
+    owner: retainedFunction,
+    context,
+    isRelease: (node) => {
+      const release = stripParenExpression(node);
+      if (!isNodeOfType(release, "CallExpression")) return false;
+      const callee = stripParenExpression(release.callee);
+      const [handle, ...otherArguments] = release.arguments;
+      if (
+        (isNodeOfType(callee, "MemberExpression") && callee.optional) ||
+        !handle ||
+        otherArguments.length > 0 ||
+        !doesStableIdentifierMatchUsageHandle(handle, usage, context) ||
+        !doesReleaseCallMatchUsage(release, usage, context)
+      )
+        return false;
+      let currentHandle = stripParenExpression(handle);
+      const visitedSymbols = new Set<SymbolDescriptor>();
+      while (isNodeOfType(currentHandle, "Identifier")) {
+        const symbol = context.scopes.symbolFor(currentHandle);
+        if (symbol === handleSymbol) break;
+        if (
+          !symbol ||
+          symbol.kind !== "const" ||
+          visitedSymbols.has(symbol) ||
+          !hasCompleteSymbolReferences(symbol, program, context.scopes)
+        )
+          return false;
+        visitedSymbols.add(symbol);
+        const initializer = getDirectUnreassignedInitializer(symbol);
+        const aliasStatement = symbol.declarationNode.parent;
+        const aliasBlock = aliasStatement?.parent;
+        if (
+          !initializer ||
+          !isNodeOfType(stripParenExpression(initializer), "Identifier") ||
+          initializer.range[0] <= allocationRoot.range[0] ||
+          symbol.references.some((reference) => reference.flag !== "read") ||
+          (!nodeDominatesNode(initializer, release, context) &&
+            !(
+              isNodeOfType(aliasBlock, "BlockStatement") &&
+              isAstDescendant(release, aliasBlock) &&
+              symbol.declarationNode.range[1] < release.range[0]
+            ))
+        )
+          return false;
+        currentHandle = stripParenExpression(initializer);
+      }
+      const releaseName =
+        getNativeTimerCallee(callee, context.scopes, TIMER_CLEANUP_CALLEE_NAMES)?.name ?? null;
+      return (
+        releaseName !== null &&
+        isNativeTimerCleanupUnmodified({
+          cleanupName: releaseName,
+          program,
+          scopes: context.scopes,
+        })
+      );
+    },
+  });
+};
+
+const mayInterruptDisposerReturn = (node: EsTreeNode, owner: EsTreeNode): boolean => {
+  if (isInsideTryStatement(node, { boundary: owner })) return true;
+  let ancestor = node.parent;
+  while (ancestor && ancestor !== owner) {
+    if (isNodeOfType(ancestor, "ForOfStatement")) return true;
+    const statements = isNodeOfType(ancestor, "BlockStatement")
+      ? ancestor.body
+      : isNodeOfType(ancestor, "SwitchCase")
+        ? ancestor.consequent
+        : [];
+    if (
+      statements.some(
+        (statement) =>
+          isNodeOfType(statement, "VariableDeclaration") &&
+          (statement.kind === "using" || statement.kind === "await using"),
+      )
+    )
+      return true;
+    ancestor = ancestor.parent ?? null;
+  }
+  return false;
+};
+
+const doesEffectOwnMemoizedDisposer = (
+  retainedFunction: EsTreeNode,
+  invocations: ReadonlyArray<EffectRetainedInvocation>,
+  context: RuleContext,
+): boolean => {
+  if (
+    !isFunctionLike(retainedFunction) ||
+    retainedFunction.async ||
+    retainedFunction.generator ||
+    retainedFunction.params.length
+  )
+    return false;
+  const [invocation, ...otherInvocations] = invocations;
+  if (!invocation?.isDirect || otherInvocations.length || invocation.call.optional) return false;
+  if (invocation.call.arguments.length) return false;
+
+  const isNamedHook = (call: EsTreeNode, api: string): boolean => {
+    if (!isNodeOfType(call, "CallExpression") || call.optional) return false;
+    const callee = stripParenExpression(call.callee);
+    if (
+      !isNodeOfType(callee, "Identifier") ||
+      context.scopes.symbolFor(callee)?.kind !== "import"
+    ) {
+      return false;
+    }
+    const reference = resolveImportedApiReference(callee, context.scopes);
+    return reference?.source === "react" && reference.importedName === api;
+  };
+
+  const memo = retainedFunction.parent;
+  if (
+    !isNodeOfType(memo, "CallExpression") ||
+    memo.arguments[0] !== retainedFunction ||
+    !isNamedHook(memo, "useCallback")
+  )
+    return false;
+  const name = getFunctionBindingIdentifier(retainedFunction);
+  const binding = name ? context.scopes.symbolFor(name) : null;
+  if (!binding || binding.kind !== "const" || binding.initializer !== memo) return false;
+
+  const effectBody = findEnclosingFunction(invocation.call);
+  if (
+    !effectBody ||
+    !isFunctionLike(effectBody) ||
+    effectBody.async ||
+    effectBody.generator ||
+    effectBody.params.length
+  )
+    return false;
+  const effect = effectBody.parent;
+  if (
+    !isNodeOfType(effect, "CallExpression") ||
+    effect.arguments[0] !== effectBody ||
+    !isNamedHook(effect, "useEffect") ||
+    findEnclosingFunction(effect) !== findEnclosingFunction(memo)
+  )
+    return false;
+
+  const dependencies = effect.arguments[1];
+  if (
+    !hasCompleteSymbolReferences(binding, context.scopes.rootScope.node, context.scopes) ||
+    !isSymbolReadOnly(binding) ||
+    !binding.references.every(
+      ({ identifier }) =>
+        findDirectCallForReference(identifier) === invocation.call ||
+        (isNodeOfType(dependencies, "ArrayExpression") &&
+          identifier.parent === dependencies &&
+          dependencies.elements.some((element) => element === identifier)),
+    )
+  )
+    return false;
+
+  if (
+    mayInterruptDisposerReturn(invocation.call, effectBody) ||
+    !context.filename ||
+    hasAlternateReactHookProvider(context.filename) ||
+    !hasClosedReactValueImports(context.scopes)
+  )
+    return false;
+  if (effectBody.body === invocation.call) return true;
+  if (!isNodeOfType(effectBody.body, "BlockStatement")) return false;
+  const callParent = invocation.call.parent;
+  if (isNodeOfType(callParent, "ReturnStatement") && callParent.parent === effectBody.body) {
+    return callParent.argument === invocation.call;
+  }
+  if (
+    !isNodeOfType(callParent, "VariableDeclarator") ||
+    callParent.init !== invocation.call ||
+    !isNodeOfType(callParent.id, "Identifier")
+  )
+    return false;
+  const definition = callParent.parent;
+  if (
+    !isNodeOfType(definition, "VariableDeclaration") ||
+    definition.kind !== "const" ||
+    definition.declarations.length !== 1 ||
+    definition.parent !== effectBody.body
+  )
+    return false;
+  const definitionIndex = effectBody.body.body.findIndex((statement) => statement === definition);
+  const [returned, ...following] = effectBody.body.body.slice(definitionIndex + 1);
+  if (
+    definitionIndex === -1 ||
+    following.length ||
+    !isNodeOfType(returned, "ReturnStatement") ||
+    !isNodeOfType(returned.argument, "Identifier")
+  )
+    return false;
+  const disposer = context.scopes.symbolFor(callParent.id);
+  return Boolean(
+    disposer &&
+    hasCompleteSymbolReferences(disposer, context.scopes.rootScope.node, context.scopes) &&
+    disposer.references.length === 1 &&
+    disposer.references[0].identifier === returned.argument &&
+    context.scopes.symbolFor(returned.argument) === disposer,
+  );
+};
+
+const memoReturnsAdjacentPairedListenerCleanup = (
+  retainedFunction: EsTreeNode,
+  usage: SubscribeLikeUsage,
+  context: RuleContext,
+): boolean => {
+  const registration = usage.node;
+  if (
+    usage.registrationVerbName !== "on" ||
+    !isNodeOfType(registration, "CallExpression") ||
+    registration.optional ||
+    registration.arguments.length !== 1 ||
+    !isNodeOfType(registration.callee, "MemberExpression") ||
+    registration.callee.optional ||
+    registration.callee.computed ||
+    mayInterruptDisposerReturn(registration, retainedFunction)
+  )
+    return false;
+  const receiver = registration.callee.object;
+  const handler = registration.arguments[0];
+  if (!isNodeOfType(receiver, "Identifier") || !isNodeOfType(handler, "Identifier")) {
+    return false;
+  }
+  const receiverSymbol = context.scopes.symbolFor(receiver);
+  const handlerSymbol = context.scopes.symbolFor(handler);
+  if (
+    receiverSymbol?.kind !== "const" ||
+    handlerSymbol?.kind !== "const" ||
+    findEnclosingFunction(receiverSymbol.declarationNode) !== retainedFunction ||
+    findEnclosingFunction(handlerSymbol.declarationNode) !== retainedFunction
+  )
+    return false;
+  if (
+    !hasCompleteSymbolReferences(receiverSymbol, context.scopes.rootScope.node, context.scopes) ||
+    !hasCompleteSymbolReferences(handlerSymbol, context.scopes.rootScope.node, context.scopes) ||
+    !isSymbolReadOnly(receiverSymbol) ||
+    !isSymbolReadOnly(handlerSymbol) ||
+    !hasClosedPairOfSetListenerMethods(receiverSymbol, retainedFunction, context)
+  )
+    return false;
+  const registrationStatement = registration.parent;
+  if (
+    !isNodeOfType(registrationStatement, "ExpressionStatement") ||
+    registrationStatement.expression !== registration
+  )
+    return false;
+  const block = registrationStatement.parent;
+  if (!isNodeOfType(block, "BlockStatement")) return false;
+  const index = block.body.findIndex((statement) => statement === registrationStatement);
+  const returned = block.body[index + 1];
+  if (index < 0 || !isNodeOfType(returned, "ReturnStatement") || !returned.argument) return false;
+  const cleanup = stripParenExpression(returned.argument);
+  if (!isFunctionLike(cleanup) || cleanup.async || cleanup.generator || cleanup.params.length) {
+    return false;
+  }
+  const body = cleanup.body;
+  let release = body;
+  if (isNodeOfType(body, "BlockStatement")) {
+    const [only, ...extra] = body.body;
+    if (extra.length || !isNodeOfType(only, "ExpressionStatement")) return false;
+    release = only.expression;
+  }
+  if (
+    !isNodeOfType(release, "CallExpression") ||
+    release.optional ||
+    !isNodeOfType(release.callee, "MemberExpression") ||
+    release.callee.optional ||
+    release.callee.computed ||
+    !isNodeOfType(release.callee.property, "Identifier") ||
+    release.callee.property.name !== "off" ||
+    !isNodeOfType(release.callee.object, "Identifier") ||
+    release.arguments.length !== 1 ||
+    !isNodeOfType(release.arguments[0], "Identifier")
+  )
+    return false;
+  const releaseReceiver = release.callee.object;
+  return (
+    context.scopes.symbolFor(releaseReceiver) === receiverSymbol &&
+    receiverSymbol.references.length === 2 &&
+    receiverSymbol.references.every(
+      ({ flag, identifier }) =>
+        flag === "read" && (identifier === receiver || identifier === releaseReceiver),
+    ) &&
+    context.scopes.symbolFor(release.arguments[0]) === handlerSymbol &&
+    doMatchingNodesCoverEveryPathAfterUsage(registration, [returned], context)
+  );
+};
+
 const findRetainedFunctionLeak = (
   retainedFunction: EsTreeNode,
   context: RuleContext,
@@ -13612,16 +17735,27 @@ const findRetainedFunctionLeak = (
     !isInlineRetainedHandlerFunction(retainedFunction, context);
   const allowReturnedSocketEscape =
     allowReturnedResourceEscape && options?.requireCallableReturnedResource !== true;
-  const isExternalStoreSubscribeFunction = isUseSyncExternalStoreSubscribeFunction(
+  const isExternalStoreSubscribeFunction = isFunctionExclusivelyPassedToHook(
     retainedFunction,
     context,
+    (call) => isReactApiCall(call, "useSyncExternalStore", context.scopes),
   );
   const hasShimStoreOwner =
     !isExternalStoreSubscribeFunction &&
-    isUseSyncExternalStoreSubscribeFunction(retainedFunction, context, true);
+    isFunctionExclusivelyPassedToHook(
+      retainedFunction,
+      context,
+      (call) =>
+        isReactApiCall(call, "useSyncExternalStore", context.scopes) ||
+        isUseSyncExternalStoreShimCall(call, context),
+    );
   const hasReleaseForUsage = (usage: SubscribeLikeUsage): boolean => {
     if (isExternalStoreSubscribeFunction) {
-      return effectHasCleanupForUsage(retainedFunction, usage, context);
+      return (
+        effectHasCleanupForUsage(retainedFunction, usage, context) ||
+        (usage.kind === "subscribe" &&
+          hasClosedExternalStoreDisposer(retainedFunction, usage.node, context))
+      );
     }
     if (
       hasShimStoreOwner &&
@@ -13631,6 +17765,17 @@ const findRetainedFunctionLeak = (
       return true;
     }
     if (usage.kind !== "timer") {
+      if (
+        options?.listenerInvocations &&
+        hasMatchingNativeListenerDisposer(retainedFunction, usage, context) &&
+        doesEffectOwnEveryReturnedListenerCleanup(
+          retainedFunction,
+          options.listenerInvocations,
+          context,
+        )
+      ) {
+        return true;
+      }
       const isReactRef = isFunctionUsedAsReactRef(retainedFunction, context);
       const doesCallerOwnReturnedCleanup = Boolean(
         options?.allowReturnedResourceEscape === true ||
@@ -13638,12 +17783,16 @@ const findRetainedFunctionLeak = (
         isExplicitCleanupReturningJsxProp(retainedFunction, context),
       );
       return (
+        (options?.ownsReturnedPairedListenerCleanup &&
+          memoReturnsAdjacentPairedListenerCleanup(retainedFunction, usage, context) &&
+          options.ownsReturnedPairedListenerCleanup()) ||
         (doesCallerOwnReturnedCleanup &&
           callbackReturnsCleanupForUsage(retainedFunction, usage, context, isReactRef)) ||
         fileContainsReleaseForUsage(usage, context) ||
         hasGuaranteedRefOwnedUnmountCleanup(retainedFunction, usage, context)
       );
     }
+    if (isLocalTimerSynchronouslyReleased(retainedFunction, usage, context)) return true;
     const isReactRef = isFunctionUsedAsReactRef(retainedFunction, context);
     const doesCallerOwnReturnedCleanup = Boolean(
       options?.allowReturnedResourceEscape === true ||
@@ -13732,7 +17881,8 @@ const findRetainedFunctionLeak = (
     }
 
     if (
-      getPotentialSubscriptionMethod(child, context) !== null &&
+      getPotentialSubscriptionMethod(child, context, retainedFunction) !== null &&
+      !isClosedPrimitiveSubscriptionCall(child, context.scopes) &&
       (!doesResourceResultEscape(
         child,
         allowReturnedResourceEscape,
@@ -13753,6 +17903,8 @@ const findRetainedFunctionLeak = (
       };
       if (
         !hasSelfReleasingListenerOptions(child, context) &&
+        (options?.isEffectInvoked ||
+          !isEventOwnedFileReaderListener(child, retainedFunction, context)) &&
         !hasReleaseForUsage(subscriptionUsage)
       ) {
         leak = subscriptionUsage;
@@ -13969,7 +18121,7 @@ const collectReactRefEffectAnalysis = (
     ) {
       return;
     }
-    const effectCallback = getEffectCallback(child);
+    const effectCallback = getCleanupEffectCallback(child, context);
     if (!isFunctionLike(effectCallback)) return;
     for (const callbackDefinitions of callbackDefinitionsByRefSymbolId.values()) {
       const refSymbol = callbackDefinitions[0]?.refSymbol;
@@ -14058,7 +18210,7 @@ const isReactRefCallbackCleanupOwnedByEffect = (
   }
   if (!isNodeOfType(retainedFunction.body, "BlockStatement")) return false;
   const doesReturnedCleanupCallFunction = (returnedValue: EsTreeNode): boolean => {
-    const returnedCleanupFunction = resolveRefOwnedCleanupFunction(
+    const returnedCleanupFunction = resolveMemoizedLocalFunction(
       getFinalSequenceExpressionValue(returnedValue),
       context,
     );
@@ -14070,7 +18222,7 @@ const isReactRefCallbackCleanupOwnedByEffect = (
       if (child !== returnedCleanupFunction.body && isFunctionLike(child)) return false;
       if (
         isNodeOfType(child, "CallExpression") &&
-        resolveRefOwnedCleanupFunction(child.callee, context) === cleanupFunction
+        resolveMemoizedLocalFunction(child.callee, context) === cleanupFunction
       ) {
         matchingCalls.push(child);
       }
@@ -14104,7 +18256,7 @@ const isCleanupFunctionReferencedByReturn = (
       return;
     }
     walkAst(child.argument, (returnedChild: EsTreeNode) => {
-      if (resolveRefOwnedCleanupFunction(returnedChild, context) !== cleanupFunction) return;
+      if (resolveMemoizedLocalFunction(returnedChild, context) !== cleanupFunction) return;
       isReferencedByReturn = true;
       return false;
     });
@@ -14463,7 +18615,7 @@ const getEffectRetainedInvocations = (
     ) {
       return;
     }
-    const effectCallback = getEffectCallback(child);
+    const effectCallback = getCleanupEffectCallback(child, context);
     if (!effectCallback || !isFunctionLike(effectCallback)) return;
     walkAst(effectCallback.body, (effectChild: EsTreeNode) => {
       if (effectChild !== effectCallback.body && isFunctionLike(effectChild)) return false;
@@ -14474,7 +18626,7 @@ const getEffectRetainedInvocations = (
         return;
       }
       recordInvocation(
-        resolveRefOwnedCleanupFunction(effectChild.callee, context),
+        resolveMemoizedLocalFunction(effectChild.callee, context),
         effectChild,
         true,
       );
@@ -14482,12 +18634,89 @@ const getEffectRetainedInvocations = (
         if (!isAstNode(argument) || !isSynchronousIteratorCallbackCall(effectChild, argument)) {
           continue;
         }
-        recordInvocation(resolveRefOwnedCleanupFunction(argument, context), effectChild, false);
+        recordInvocation(resolveMemoizedLocalFunction(argument, context), effectChild, false);
       }
     });
   });
   invocationsByComponent.set(componentFunction, invocationsByRetainedFunction);
   return invocationsByRetainedFunction.get(retainedFunction) ?? [];
+};
+
+const doesEffectDirectlyReturnListenerDisposer = (
+  invocation: EffectRetainedInvocation,
+  dependencyArrays: Set<EsTreeNode>,
+  context: RuleContext,
+): boolean => {
+  const { call } = invocation;
+  if (!invocation.isDirect || call.optional || call.arguments.length !== 0) return false;
+  const callback = findEnclosingFunction(call);
+  if (!isFunctionLike(callback) || callback.async || callback.generator || callback.params.length) {
+    return false;
+  }
+  const effect = getInlineNamedReactEffect(callback, context);
+  if (!effect) return false;
+  const dependencies = effect.arguments[1] && stripParenExpression(effect.arguments[1]);
+  if (isNodeOfType(dependencies, "ArrayExpression")) dependencyArrays.add(dependencies);
+
+  const expression = findTransparentExpressionRoot(call);
+  if (callback.body === expression) return true;
+  if (!isNodeOfType(callback.body, "BlockStatement")) return false;
+  const result = callback.body.body.at(-1);
+  if (!isNodeOfType(result, "ReturnStatement") || !result.argument) return false;
+  const returned = stripParenExpression(result.argument);
+  if (returned === expression) return true;
+
+  const declaration = callback.body.body.at(-2);
+  if (
+    !isNodeOfType(returned, "Identifier") ||
+    !isNodeOfType(declaration, "VariableDeclaration") ||
+    declaration.kind !== "const" ||
+    declaration.declarations.length !== 1
+  ) {
+    return false;
+  }
+  const [binding] = declaration.declarations;
+  if (binding.init !== expression || !isNodeOfType(binding.id, "Identifier")) return false;
+  const disposer = context.scopes.symbolFor(binding.id);
+  return Boolean(
+    disposer &&
+    context.scopes.symbolFor(returned) === disposer &&
+    disposer.references.length === 1 &&
+    disposer.references[0].identifier === returned &&
+    hasCompleteSymbolReferences(disposer, context.scopes.rootScope.node, context.scopes),
+  );
+};
+
+const doesEffectOwnEveryReturnedListenerCleanup = (
+  retainedFunction: EsTreeNode,
+  invocations: ReadonlyArray<EffectRetainedInvocation>,
+  context: RuleContext,
+): boolean => {
+  // The cache dependency collector already resolves the named React import.
+  if (context.filename && resolveModulePath(context.filename, "react")) return false;
+  const binding = getFunctionBindingIdentifier(retainedFunction);
+  const symbol = binding ? context.scopes.symbolFor(binding) : null;
+  if (
+    !symbol ||
+    (symbol.kind !== "const" && symbol.kind !== "function") ||
+    !isSymbolReadOnly(symbol) ||
+    !hasCompleteSymbolReferences(symbol, context.scopes.rootScope.node, context.scopes)
+  ) {
+    return false;
+  }
+  const dependencyArrays = new Set<EsTreeNode>();
+  const ownedCalls = new Set<EsTreeNode>(invocations.map(({ call }) => call));
+  return (
+    invocations.every((invocation) =>
+      doesEffectDirectlyReturnListenerDisposer(invocation, dependencyArrays, context),
+    ) &&
+    symbol.references.every(({ identifier }) => {
+      const parent = identifier.parent;
+      if (parent && dependencyArrays.has(parent)) return true;
+      const directCall = findDirectCallForReference(identifier);
+      return directCall !== null && ownedCalls.has(directCall);
+    })
+  );
 };
 
 export const effectNeedsCleanup = defineRule({
@@ -14500,6 +18729,25 @@ export const effectNeedsCleanup = defineRule({
   create: (context: RuleContext) => {
     const reportRetainedLeak = (retainedFunction: EsTreeNode): void => {
       if (isExclusivelyFocusEffectCallback(retainedFunction, context)) return;
+      let hasFocusEffectUse = false;
+      if (
+        isFunctionExclusivelyPassedToHook(retainedFunction, context, (call) => {
+          if (!isCleanupEffectHookCall(call, context)) return false;
+          const callbackArgument = call.arguments[0];
+          if (
+            !callbackArgument ||
+            !isAstNode(callbackArgument) ||
+            resolveMemoizedLocalFunction(callbackArgument, context) !== retainedFunction
+          ) {
+            return false;
+          }
+          hasFocusEffectUse ||= isFocusEffectHookCall(call, context.scopes);
+          return true;
+        }) &&
+        hasFocusEffectUse
+      ) {
+        return;
+      }
       const refEffectUsage = getReactRefEffectUsage(retainedFunction, context);
       if (!refEffectUsage && !isPotentiallyReachableFunction(retainedFunction, context)) {
         return;
@@ -14522,6 +18770,9 @@ export const effectNeedsCleanup = defineRule({
                 allowReturnedTimerEscape: false,
                 includeOneShotTimers: true,
                 isEffectInvoked: true,
+                listenerInvocations: effectInvocations,
+                ownsReturnedPairedListenerCleanup: () =>
+                  doesEffectOwnMemoizedDisposer(retainedFunction, effectInvocations, context),
               }
             : undefined,
       );
@@ -14555,7 +18806,7 @@ export const effectNeedsCleanup = defineRule({
           }
           return;
         }
-        if (!isCleanupEffectHookCall(node, context) && !isFocusEffectHookCall(node, context))
+        if (!isCleanupEffectHookCall(node, context) && !isFocusEffectHookCall(node, context.scopes))
           return;
         const callback = getCleanupEffectCallback(node, context);
         if (!callback) return;
@@ -14567,7 +18818,17 @@ export const effectNeedsCleanup = defineRule({
         );
         if (usages.length === 0) return;
 
-        const firstUsage = findFirstUsageWithoutCleanup(callback, usages, context);
+        const localRegistrations = readClosedFluentClassRegistrations(node, callback, context);
+        const coveredRegistrations = new Set(
+          localRegistrations.length > 0
+            ? localRegistrations
+            : collectPrivateFluentEventRegistrations(callback, context),
+        );
+        const unprovenUsages =
+          coveredRegistrations.size === 0
+            ? usages
+            : usages.filter((usage) => !coveredRegistrations.has(usage.node));
+        const firstUsage = findFirstUsageWithoutCleanup(callback, unprovenUsages, context);
         if (!firstUsage) return;
         const resourceNoun = RESOURCE_NOUN_BY_KIND[firstUsage.kind];
         const hookName = getCalleeName(node) ?? "effect";

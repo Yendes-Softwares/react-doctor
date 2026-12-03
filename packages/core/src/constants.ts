@@ -528,61 +528,6 @@ export const LINT_IGNORE_STYLE_FILENAMES = [
   ".prettierignore",
 ] as const;
 export const LINT_LINGUIST_FILENAME = ".gitattributes";
-
-/**
- * Project-config files that `StagedFiles.materialize` copies into
- * the temp directory alongside staged sources so oxlint resolves
- * `tsconfig` / `package.json` / lint configs the same way it would
- * in the working tree. Hoisted out of the staged-files helper so
- * the constant lives next to the rest of the IO budget knobs.
- */
-export const STAGED_FILES_PROJECT_CONFIG_FILENAMES = [
-  "tsconfig.json",
-  "tsconfig.base.json",
-  "package.json",
-  "pnpm-workspace.yaml",
-  "nx.json",
-  "doctor.config.ts",
-  "doctor.config.mts",
-  "doctor.config.cts",
-  "doctor.config.js",
-  "doctor.config.mjs",
-  "doctor.config.cjs",
-  "doctor.config.json",
-  "doctor.config.jsonc",
-  "oxlint.json",
-  ".oxlintrc.json",
-  ...LINT_IGNORE_STYLE_FILENAMES,
-  LINT_LINGUIST_FILENAME,
-] as const;
-
-export const CONFIG_FINGERPRINT_FILENAMES = [
-  "doctor.config.ts",
-  "doctor.config.mts",
-  "doctor.config.cts",
-  "doctor.config.js",
-  "doctor.config.mjs",
-  "doctor.config.cjs",
-  "doctor.config.json",
-  "doctor.config.jsonc",
-  "react-doctor.config.json",
-  "package.json",
-  "pnpm-workspace.yaml",
-  "nx.json",
-  "tsconfig.json",
-  "tsconfig.base.json",
-  ".oxlintrc.json",
-  ".eslintrc.json",
-  "pnpm-lock.yaml",
-  "package-lock.json",
-  "yarn.lock",
-  "bun.lock",
-  "bun.lockb",
-  ".gitignore",
-  ...LINT_IGNORE_STYLE_FILENAMES,
-  LINT_LINGUIST_FILENAME,
-] as const;
-
 export const CANONICAL_GITHUB_URL = "https://github.com/millionco/react-doctor";
 
 export const CANONICAL_DISCORD_URL = "https://react.doctor/discord";
@@ -955,7 +900,7 @@ export const FILE_LINT_CACHE_MAX_FILE_COUNT = 50_000;
 // unchanged file. Shares the file cache's bucket/file caps.
 // Bumped to 3 with the same parser-diagnostic compatibility change, and to 4
 // when probes became an interned per-bucket table referenced by id.
-export const SIDECAR_LINT_CACHE_SCHEMA_VERSION = 5;
+export const SIDECAR_LINT_CACHE_SCHEMA_VERSION = 7;
 
 export const SIDECAR_LINT_CACHE_FILENAME = "sidecar-lint-cache.json";
 
@@ -1062,3 +1007,13 @@ export const MAINTAINABILITY_CATEGORY = "Maintainability";
 export const ADOPTED_LINT_CONFIG_MAX_BYTES = 1024 * 1024;
 export const ADOPTED_LINT_CONFIG_MAX_FILES = 64;
 export const ADOPTED_LINT_CONFIG_MAX_DEPTH = 32;
+
+export const DISABLED_LINGUIST_ATTRIBUTE_VALUES = new Set([
+  "",
+  "unspecified",
+  "unset",
+  "false",
+  "0",
+  "off",
+  "no",
+]);

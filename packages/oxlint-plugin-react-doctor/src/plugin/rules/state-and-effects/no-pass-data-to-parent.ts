@@ -63,6 +63,12 @@ import {
 import { isCustomHookStateResultReference } from "./utils/is-custom-hook-state-result-reference.js";
 import { isComparisonMemoizerHookName } from "./utils/is-comparison-memoizer-hook-name.js";
 import { isImportedRecordMemberAlias } from "./utils/is-imported-record-member-alias.js";
+import { isProvenUnmodifiedBooleanCall } from "./utils/is-proven-unmodified-boolean-call.js";
+import { FIRST_ARGUMENT_INDEX, SINGLE_PAYLOAD_DEFINITION_COUNT } from "./utils/effect/constants.js";
+import { createCancellationRegistrationProof } from "./utils/create-cancellation-registration-proof.js";
+import { getOwnedAbortSignalCommandProof } from "./utils/is-owned-abort-signal-command.js";
+import { isOwnedStockEditorHandoff } from "./utils/is-owned-stock-editor-handoff.js";
+import type { OwnedAbortSignalCommandProof } from "./utils/is-owned-abort-signal-command.js";
 
 // 1:1 port of upstream `src/rules/no-pass-data-to-parent.js`, narrowed to
 // DIRECT parent-callback call sites. The verification run showed the
@@ -288,80 +294,6 @@ const hasMutableBindingWrite = (reference: Reference): boolean =>
       (candidateReference) => candidateReference.isWrite() && !candidateReference.init,
     ),
   );
-
-const stockBooleanByScope = new WeakMap<ScopeAnalysis, boolean>();
-
-const hasClosedGlobalBoolean = (node: EsTreeNode, scopes: ScopeAnalysis): boolean => {
-  const cached = stockBooleanByScope.get(scopes);
-  if (cached !== undefined) return cached;
-  const program = findProgramRoot(node);
-  if (!program) return false;
-  let closed = true;
-  walkAst(program, (candidate) => {
-    if (!closed || isTypeScriptTypePosition(candidate)) return false;
-    if (
-      !isNodeOfType(candidate, "Identifier") ||
-      !scopes.isGlobalReference(candidate) ||
-      !scopes.referenceFor(candidate)
-    )
-      return;
-    const parent = candidate.parent;
-    if (["window", "self", "globalThis", "global"].includes(candidate.name)) {
-      if (isNodeOfType(parent, "UnaryExpression") && parent.operator === "typeof") return;
-      if (
-        !isNodeOfType(parent, "MemberExpression") ||
-        parent.object !== candidate ||
-        getStaticMemberPropertyName(parent) === null ||
-        getStaticMemberPropertyName(parent) === "Boolean"
-      )
-        closed = false;
-    }
-    if (
-      candidate.name === "Boolean" &&
-      (isWithinAssignmentTarget(candidate) ||
-        !isNodeOfType(parent, "CallExpression") ||
-        parent.callee !== candidate ||
-        parent.optional ||
-        parent.arguments.length !== 1 ||
-        isNodeOfType(parent.arguments[0], "SpreadElement"))
-    )
-      closed = false;
-  });
-  stockBooleanByScope.set(scopes, closed);
-  return closed;
-};
-
-// Only the stock conversion callee is static machinery. Its argument still
-// participates in normal dataflow; require a direct parent-prop binding here
-// because a child state leaf can otherwise disappear in upstream expansion.
-const isBooleanPropConversionCallee = (
-  node: EsTreeNode,
-  analysis: ProgramAnalysis,
-  scopes: ScopeAnalysis,
-): boolean => {
-  if (
-    !isNodeOfType(node, "Identifier") ||
-    node.name !== "Boolean" ||
-    !scopes.isGlobalReference(node)
-  )
-    return false;
-  const call = node.parent;
-  if (
-    !isNodeOfType(call, "CallExpression") ||
-    call.callee !== node ||
-    call.optional ||
-    call.arguments.length !== 1 ||
-    !isNodeOfType(call.arguments[0], "Identifier")
-  )
-    return false;
-  const argument = getRef(analysis, call.arguments[0]);
-  return (
-    !!argument &&
-    isProp(analysis, argument) &&
-    !hasMutableBindingWrite(argument) &&
-    hasClosedGlobalBoolean(node, scopes)
-  );
-};
 
 const TRANSPARENT_PROP_VALUE_HOOK_NAMES: ReadonlySet<string> = new Set(["useMemo", "useRef"]);
 const TRANSPARENT_GLOBAL_VALUE_NAMES: ReadonlySet<string> = new Set([
@@ -1655,6 +1587,120 @@ const isCalleePosition = (identifier: EsTreeNode): boolean => {
   );
 };
 
+const hasProvenPrimitiveParentOrExternalPayload = (
+  analysis: ProgramAnalysis,
+  expression: EsTreeNode,
+  scopes: ScopeAnalysis,
+  visitedVariables: Set<NonNullable<Reference["resolved"]>> = new Set(),
+  isBooleanInput = false,
+): boolean => {
+  const candidate = stripParenExpression(expression);
+  if (isNodeOfType(candidate, "Literal")) {
+    return candidate.value === null || typeof candidate.value !== "object";
+  }
+  if (isNodeOfType(candidate, "LogicalExpression") && candidate.operator === "&&") {
+    return (
+      hasProvenPrimitiveParentOrExternalPayload(
+        analysis,
+        candidate.left,
+        scopes,
+        new Set(visitedVariables),
+      ) &&
+      hasProvenPrimitiveParentOrExternalPayload(
+        analysis,
+        candidate.right,
+        scopes,
+        new Set(visitedVariables),
+      )
+    );
+  }
+  if (
+    isProvenUnmodifiedBooleanCall(candidate, scopes) &&
+    isNodeOfType(candidate, "CallExpression")
+  ) {
+    const argument = candidate.arguments[FIRST_ARGUMENT_INDEX];
+    return Boolean(
+      argument &&
+      hasProvenPrimitiveParentOrExternalPayload(analysis, argument, scopes, visitedVariables, true),
+    );
+  }
+  if (!isNodeOfType(candidate, "Identifier")) return false;
+  const reference = getRef(analysis, candidate);
+  const variable = reference?.resolved;
+  if (
+    !reference ||
+    !variable ||
+    visitedVariables.has(variable) ||
+    hasMutableBindingWrite(reference)
+  ) {
+    return false;
+  }
+  const upstreamReferences = getUpstreamRefs(analysis, reference);
+  if (
+    upstreamReferences.some(
+      (upstreamReference) =>
+        hasMutableBindingWrite(upstreamReference) ||
+        isState(analysis, upstreamReference) ||
+        isReducerState(analysis, upstreamReference) ||
+        isCustomHookStateResultReference(analysis, upstreamReference, scopes),
+    )
+  ) {
+    return false;
+  }
+  if (isProp(analysis, reference) && !isWholePropsObjectReference(analysis, reference)) {
+    const definition = variable.defs.find(
+      (candidateDefinition) => candidateDefinition.type === "Parameter",
+    );
+    if (!isBooleanInput || !definition) return false;
+    let binding: EsTreeNode | null = definition.name as unknown as EsTreeNode;
+    const parameterOwner = definition.node as unknown as EsTreeNode;
+    while (binding && binding !== parameterOwner) {
+      if (
+        isNodeOfType(binding, "AssignmentPattern") ||
+        isNodeOfType(binding, "RestElement") ||
+        (isNodeOfType(binding, "Property") && binding.computed)
+      ) {
+        return false;
+      }
+      binding = binding.parent ?? null;
+    }
+    return binding === parameterOwner;
+  }
+  const definitions = variable.defs;
+  if (definitions.length !== SINGLE_PAYLOAD_DEFINITION_COUNT) return false;
+  const declarator = definitions[FIRST_ARGUMENT_INDEX]?.node as unknown as EsTreeNode | undefined;
+  if (
+    !declarator ||
+    !isNodeOfType(declarator, "VariableDeclarator") ||
+    !isNodeOfType(declarator.id, "Identifier") ||
+    getDeclarationKind(declarator) !== "const" ||
+    !declarator.init
+  ) {
+    return false;
+  }
+  const initializer = stripParenExpression(declarator.init as EsTreeNode);
+  if (
+    isExternalSubscriptionHookResultRef(analysis, reference) &&
+    isNodeOfType(initializer, "CallExpression") &&
+    hasImmutableExternalSubscriptionCallResult(
+      analysis,
+      initializer.callee,
+      upstreamReferences,
+      true,
+    )
+  ) {
+    return true;
+  }
+  visitedVariables.add(variable);
+  return hasProvenPrimitiveParentOrExternalPayload(
+    analysis,
+    initializer,
+    scopes,
+    visitedVariables,
+    isBooleanInput,
+  );
+};
+
 export const noPassDataToParent = defineRule({
   id: "no-pass-data-to-parent",
   title: "Data passed to parent via effect",
@@ -1677,6 +1723,39 @@ export const noPassDataToParent = defineRule({
         if (!effectFnRefs) return;
         const effectFn = getEffectFn(analysis, node);
         if (!effectFn) return;
+        const signalProofByCall = new Map<EsTreeNode, OwnedAbortSignalCommandProof | null>();
+        const getSignalProof = (call: EsTreeNode): OwnedAbortSignalCommandProof | null => {
+          if (signalProofByCall.has(call)) return signalProofByCall.get(call) ?? null;
+          const proof = getOwnedAbortSignalCommandProof({
+            call,
+            context,
+            isParentCallbackExpression: (expression) =>
+              getParentCallbackPropNames({
+                analysis,
+                expression,
+                scopes: context.scopes,
+              }) !== null,
+          });
+          signalProofByCall.set(call, proof);
+          return proof;
+        };
+        const getCancellationRegistrationProof = createCancellationRegistrationProof(
+          analysis,
+          context.scopes,
+          getSignalProof,
+        );
+        const certifiedArgumentFunctionReferences = new Set<EsTreeNode>();
+        for (const effectReference of effectFnRefs) {
+          for (const upstreamReference of getUpstreamRefs(analysis, effectReference)) {
+            const candidate = getCallExpr(upstreamReference);
+            if (!candidate) continue;
+            const proof = getSignalProof(candidate);
+            if (!proof) continue;
+            for (const reference of proof.argumentFunctionReferences) {
+              certifiedArgumentFunctionReferences.add(reference);
+            }
+          }
+        }
 
         for (const ref of effectFnRefs) {
           const callExpr = getCallExpr(ref);
@@ -1828,6 +1907,7 @@ export const noPassDataToParent = defineRule({
           }
           const isLeafRef = (argRef: Reference): boolean =>
             getUpstreamRefs(analysis, argRef).length === 1;
+          if (getSignalProof(callExpr)) continue;
           const argsUpstreamRefs = (callExpr.arguments ?? [])
             .flatMap((argument) => {
               // A function-valued argument is a callback handed up for
@@ -1879,11 +1959,24 @@ export const noPassDataToParent = defineRule({
           // A wrapper-hook callee hides the hand-off in its wrapped body, so
           // its data refs live on the eventual call chain, not the direct
           // call's arguments.
-          if (
-            calleeNode === identifier &&
-            isWrapperHookCallbackRef(analysis, ref, context.scopes)
-          ) {
-            const wrapperUpstreamRefs = getArgsUpstreamRefs(analysis, ref);
+          const hasWrapperDataExpansion =
+            calleeNode === identifier && isWrapperHookCallbackRef(analysis, ref, context.scopes);
+          if (hasWrapperDataExpansion) {
+            const isLocalCancellationParameter = getCancellationRegistrationProof(ref, callExpr);
+            const wrapperUpstreamRefs = getArgsUpstreamRefs(analysis, ref, {
+              shouldSkipCall: (candidate) => getSignalProof(candidate) !== null,
+              shouldSkipArgumentUpstreamReference: (argumentReference, argument) =>
+                isFunctionLike(stripParenExpression(argument)) &&
+                (certifiedArgumentFunctionReferences.has(
+                  argumentReference.identifier as unknown as EsTreeNode,
+                ) ||
+                  Boolean(
+                    isLocalCancellationParameter?.(
+                      argumentReference,
+                      stripParenExpression(argument),
+                    ),
+                  )),
+            });
             argsUpstreamRefs.push(
               ...wrapperUpstreamRefs.filter(
                 (upstreamRef) =>
@@ -1903,10 +1996,35 @@ export const noPassDataToParent = defineRule({
             );
           }
 
+          if (
+            !hasWrapperDataExpansion &&
+            callExpr.arguments.length === 1 &&
+            isOwnedStockEditorHandoff(callExpr.arguments[0], node, context)
+          ) {
+            continue;
+          }
+
+          let hasSafeBooleanPayload: boolean | undefined;
           const isSomeArgsData = argsUpstreamRefs.some((argRef) => {
             const argIdentifier = argRef.identifier as unknown as EsTreeNode;
             if (isTypeScriptTypePosition(argIdentifier)) return false;
             if (isReducerState(analysis, argRef)) return true;
+            const argumentRoot = findTransparentExpressionRoot(argIdentifier);
+            const argumentCall = argumentRoot.parent;
+            if (
+              !hasWrapperDataExpansion &&
+              isNodeOfType(argumentCall, "CallExpression") &&
+              argumentCall.callee === argumentRoot &&
+              isProvenUnmodifiedBooleanCall(argumentCall, context.scopes)
+            ) {
+              hasSafeBooleanPayload ??=
+                Boolean(directDataArguments.length) &&
+                directDataArguments.length === callExpr.arguments.length &&
+                directDataArguments.every((argument) =>
+                  hasProvenPrimitiveParentOrExternalPayload(analysis, argument, context.scopes),
+                );
+              if (hasSafeBooleanPayload) return false;
+            }
             if (
               isNodeOfType(argIdentifier, "Identifier") &&
               argIdentifier.name === "JSON" &&
@@ -1914,8 +2032,6 @@ export const noPassDataToParent = defineRule({
             ) {
               return false;
             }
-            if (isBooleanPropConversionCallee(argIdentifier, analysis, context.scopes))
-              return false;
             if (isUseStateIdentifier(argIdentifier)) return false;
             if (isComponentPropOriginatedReference(analysis, argRef, context.scopes)) return false;
             if (isProp(analysis, argRef)) return false;

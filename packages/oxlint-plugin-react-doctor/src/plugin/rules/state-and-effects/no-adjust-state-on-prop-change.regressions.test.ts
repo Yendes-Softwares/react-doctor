@@ -3,6 +3,107 @@ import { runRule } from "../../../test-utils/run-rule.js";
 import { noAdjustStateOnPropChange } from "./no-adjust-state-on-prop-change.js";
 
 describe("no-adjust-state-on-prop-change — regressions", () => {
+  it.each([
+    ["React local state", 'import { useEffect, useState } from "react";', "useState", "enabled", 0],
+    [
+      "Preact local state",
+      'import { useEffect, useState } from "preact/hooks";',
+      "useState",
+      "enabled",
+      0,
+    ],
+    [
+      "Preact aliased state",
+      'import { useEffect, useState, useState as useLocalState } from "preact/hooks";',
+      "useLocalState",
+      "enabled",
+      0,
+    ],
+    [
+      "Preact compat local state",
+      'import { useEffect, useState } from "preact/compat";',
+      "useState",
+      "enabled",
+      0,
+    ],
+    [
+      "Preact state with a separate prop dependency",
+      'import { useEffect, useState } from "preact/hooks";',
+      "useState",
+      "enabled, available",
+      1,
+    ],
+    [
+      "unrelated state provider",
+      'import { useEffect } from "preact/hooks"; import { useState } from "renderer-shim";',
+      "useState",
+      "enabled",
+      1,
+    ],
+  ])("tracks prop origin for %s", (_description, imports, initializer, dependencies, expected) => {
+    const result = runRule(
+      noAdjustStateOnPropChange,
+      `${imports}
+      function Panel({ available }) {
+        const [enabled, setEnabled] = ${initializer}(available);
+        const [ready, setReady] = useState(false);
+        useEffect(() => {
+          if (enabled) setReady(true);
+        }, [${dependencies}]);
+        return <button onClick={() => setEnabled(!enabled)}>{String(ready)}</button>;
+      }`,
+      { forceJsx: true },
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(expected);
+  });
+
+  it.each([
+    ["reassigned local binding", "let [enabled] = useLocalState(available); enabled = available;"],
+    [
+      "mutated tuple before destructuring",
+      "const tuple = useLocalState(available); tuple[0] = available; const [enabled] = tuple;",
+    ],
+  ])("reports a prop-driven update with a %s", (_description, stateSetup) => {
+    const result = runRule(
+      noAdjustStateOnPropChange,
+      `import { useEffect, useState, useState as useLocalState } from "preact/hooks";
+      function Panel({ available }) {
+        ${stateSetup}
+        const [ready, setReady] = useState(false);
+        useEffect(() => {
+          if (enabled) setReady(true);
+        }, [enabled]);
+        return <span>{String(ready)}</span>;
+      }`,
+      { forceJsx: true },
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(1);
+  });
+
+  it.each([
+    ["nested state field", "options.selected", 1],
+    ["whole state object", "options", 0],
+  ])("tracks the identity of the %s", (_description, dependency, expected) => {
+    const result = runRule(
+      noAdjustStateOnPropChange,
+      `import { useEffect, useState } from "preact/hooks";
+      function Panel({ available }) {
+        const [options] = useState({ selected: available });
+        options.selected = available;
+        const [ready, setReady] = useState(false);
+        useEffect(() => {
+          if (options.selected) setReady(true);
+        }, [${dependency}]);
+        return <span>{String(ready)}</span>;
+      }`,
+      { forceJsx: true },
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(expected);
+  });
+
   describe("deferred event marker resets", () => {
     const setup = 'const phases = { ready: "ready", idle: "idle" };';
     const idle = '{ phase: phases.idle, label: "", count: -1 }';
@@ -1225,4 +1326,171 @@ describe("request-map cancellation bookkeeping", () => {
     expect(result.parseErrors).toEqual([]);
     expect(result.diagnostics).toHaveLength(expected);
   });
+});
+
+describe("request-record cancellation bookkeeping", () => {
+  it.each([
+    [
+      "controller.abort()",
+      "requests.current = {};",
+      "setLoading({});",
+      "entryId",
+      "new AbortController()",
+      0,
+    ],
+    [
+      "controller.inspect()",
+      "requests.current = {};",
+      "setLoading({});",
+      "entryId",
+      "new AbortController()",
+      1,
+    ],
+    ["controller.abort()", "", "setLoading({});", "entryId", "new AbortController()", 1],
+    [
+      "controller.abort()",
+      "requests.current = {};",
+      "setDraft({});",
+      "entryId",
+      "new AbortController()",
+      1,
+    ],
+    [
+      "controller.abort()",
+      "requests.current = {};",
+      "setLoading({});",
+      "query",
+      "new AbortController()",
+      1,
+    ],
+    [
+      "controller.abort()",
+      "requests.current = {};",
+      "setLoading({});",
+      "entryId",
+      "{ abort() {} }",
+      1,
+    ],
+  ])("checks record ownership %s %s %s %s %s", (release, clear, reset, key, resource, expected) => {
+    const result = runRule(
+      noAdjustStateOnPropChange,
+      `
+      import { useEffect, useRef, useState } from "react";
+      const Downloads = ({ query }) => {
+        const requests = useRef({});
+        const [loading, setLoading] = useState({});
+        const [draft, setDraft] = useState({});
+        useEffect(() => {
+          Object.values(requests.current).forEach((controller) => { ${release}; });
+          ${clear}
+          ${reset}
+        }, [query]);
+        const start = (entryId) => {
+          const controller = ${resource};
+          requests.current[entryId] = controller;
+          setLoading((previous) => ({ ...previous, [${key}]: true }));
+        };
+        return <button onClick={() => start("file")}>{Object.keys(loading).length + Object.keys(draft).length}</button>;
+      };
+    `,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(expected);
+  });
+
+  it.each([
+    [
+      "if (query) Object.values(requests.current).forEach((controller) => controller.abort()); requests.current = {}; setLoading({});",
+      "",
+      1,
+    ],
+    [
+      "setLoading({}); Object.values(requests.current).forEach((controller) => controller.abort()); requests.current = {};",
+      "",
+      1,
+    ],
+    [
+      "Object.values(requests.current).forEach((controller) => controller.abort()); setLoading({}); requests.current = {};",
+      "",
+      1,
+    ],
+    [
+      "Object.values(requests.current).forEach((controller) => { if (query) controller.abort(); }); requests.current = {}; setLoading({});",
+      "",
+      1,
+    ],
+    [
+      "Object.values(requests.current).forEach((controller) => controller.abort()); requests.current = {}; setLoading({});",
+      "const Object = customObject;",
+      1,
+    ],
+    [
+      "Object.values(requests.current).forEach((controller) => controller.abort()); requests.current = {}; setLoading({});",
+      "const AbortController = customController;",
+      1,
+    ],
+    [
+      "Object.values(requests.current).forEach(async (controller) => controller.abort()); requests.current = {}; setLoading({});",
+      "",
+      1,
+    ],
+    [
+      "Object.values(requests.current).forEach((controller) => controller.abort()); requests.current = {}; setLoading({});",
+      "",
+      0,
+    ],
+  ])("requires synchronous dominating cancellation %s %s", (body, shadow, expected) => {
+    const result = runRule(
+      noAdjustStateOnPropChange,
+      `
+      import { useEffect, useRef, useState } from "react";
+      const Downloads = ({ query }) => {
+        ${shadow}
+        const requests = useRef({});
+        const [loading, setLoading] = useState({});
+        useEffect(() => { ${body} }, [query]);
+        const start = (entryId) => {
+          const controller = new AbortController();
+          requests.current[entryId] = controller;
+          setLoading((previous) => ({ ...previous, [entryId]: true }));
+        };
+        return <button onClick={() => start("file")}>{Object.keys(loading).length}</button>;
+      };
+    `,
+    );
+    expect(result.parseErrors).toEqual([]);
+    expect(result.diagnostics).toHaveLength(expected);
+  });
+});
+
+describe("request-record stable identity", () => {
+  it.each(["entryId += '-other';", "entryId = query;"])(
+    "retains reset warnings after key reassignment %s",
+    (mutation) => {
+      const result = runRule(
+        noAdjustStateOnPropChange,
+        `
+      import { useEffect, useRef, useState } from "react";
+      const Downloads = ({ query }) => {
+        const requests = useRef({});
+        const [loading, setLoading] = useState({});
+        useEffect(() => {
+          Object.values(requests.current).forEach((controller) => controller.abort());
+          requests.current = {};
+          setLoading({});
+        }, [query]);
+        const start = (entryId) => {
+          const controller = new AbortController();
+          requests.current[entryId] = controller;
+          ${mutation}
+          setLoading((previous) => ({ ...previous, [entryId]: true }));
+        };
+        return <button onClick={() => start("file")}>{Object.keys(loading).length}</button>;
+      };
+    `,
+      );
+      expect(result.parseErrors).toEqual([]);
+      expect(result.diagnostics).toHaveLength(1);
+    },
+  );
 });
